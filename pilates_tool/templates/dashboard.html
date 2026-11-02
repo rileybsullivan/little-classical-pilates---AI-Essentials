@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block content %}
+<form method="get" class="inline">
+  <label>Month
+    <select name="month" onchange="this.form.submit()">
+      {% for m in months %}<option value="{{ m }}" {{ 'selected' if m == month }}>{{ m }}</option>{% endfor %}
+    </select>
+  </label>
+</form>
+<div class="totals">
+  <div class="card big">
+    <div class="muted">Total spent in {{ month }}</div>
+    <div class="total">{{ total|money }}</div>
+  </div>
+  <div class="card big">
+    <div class="muted">Year to date ({{ month[:4] }}, through {{ month }})</div>
+    <div class="total">{{ ytd|money }}</div>
+  </div>
+</div>
+{% if excluded %}
+<p class="muted small">{{ excluded }} revenue / deposit / non-business item{{ '' if excluded == 1 else 's' }} left out of {{ month }}.
+  <a href="{{ url_for('expenses', category='__ignored__', month=month) }}">View</a></p>
+{% endif %}
+<div class="card">
+  <h2>By category</h2>
+  {% if rows %}
+  {% for r in rows %}
+  <a class="bar-row" href="{{ url_for('expenses', month=month, category='__none__' if r.category == 'Uncategorized' else r.category) }}">
+    <span class="bar-label">{{ r.category }}</span>
+    <span class="bar"><span style="width: {{ ((r.total if r.total > 0 else 0) / biggest * 100)|round }}%"></span></span>
+    <span class="bar-amount">{{ r.total|money }}</span>
+  </a>
+  {% endfor %}
+  {% else %}
+  <p class="muted">No expenses this month yet. <a href="{{ url_for('import_csv') }}">Import charges</a> or <a href="{{ url_for('add') }}">add one</a>.</p>
+  {% endif %}
+</div>
+{% endblock %}

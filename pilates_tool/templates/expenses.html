@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block content %}
+<form method="get" class="filters">
+  <label>Month
+    <select name="month" onchange="this.form.submit()">
+      <option value="">All</option>
+      {% for m in months %}<option value="{{ m }}" {{ 'selected' if m == month }}>{{ m }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Category
+    <select name="category" onchange="this.form.submit()">
+      <option value="">All</option>
+      <option value="__none__" {{ 'selected' if category == '__none__' }}>Needs categorizing</option>
+      {% for c in categories %}<option value="{{ c }}" {{ 'selected' if c == category }}>{{ c }}</option>{% endfor %}
+      <option value="__ignored__" {{ 'selected' if category == '__ignored__' }}>Excluded (revenue / deposits / not business)</option>
+    </select>
+  </label>
+  <span class="muted">{{ rows|length }} expense{{ '' if rows|length == 1 else 's' }} &middot; {{ total|money }}</span>
+</form>
+<div class="card">
+  <table>
+    <thead><tr><th>Date</th><th>Description</th><th class="num">Amount</th><th>Category</th><th></th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+    <tr>
+      <td>{{ r.date }}</td>
+      <td>{{ r.description }}{% if r.notes %}<div class="muted small">{{ r.notes }}</div>{% endif %}</td>
+      <td class="num">{{ r.amount|money }}</td>
+      {% if r.kind %}
+      <td><span class="tag">{{ kinds[r.kind] }}</span></td>
+      <td class="mark-cell">
+        <form method="post" action="{{ url_for('mark_expense', expense_id=r.id) }}" class="row-form">
+          <button class="mini">Restore</button>
+        </form>
+      </td>
+      {% else %}
+      <td>
+        <form method="post" action="{{ url_for('set_category', expense_id=r.id) }}">
+          <select name="category" onchange="this.form.submit()" class="{{ 'needs' if not r.category }}">
+            <option value="">— choose —</option>
+            {% for c in categories %}<option value="{{ c }}" {{ 'selected' if c == r.category }}>{{ c }}</option>{% endfor %}
+          </select>
+        </form>
+      </td>
+      <td class="mark-cell">
+        <form method="post" class="row-form">
+          <button type="submit" class="mini" formaction="{{ url_for('mark_expense', expense_id=r.id, kind='revenue') }}">Revenue</button>
+          <button type="submit" class="mini" formaction="{{ url_for('mark_expense', expense_id=r.id, kind='deposit') }}">Deposit</button>
+          <button type="submit" class="mini" formaction="{{ url_for('mark_expense', expense_id=r.id, kind='personal') }}">Not business</button>
+          <button type="submit" class="link danger" formaction="{{ url_for('delete_expense', expense_id=r.id) }}"
+                  onclick="return confirm('Delete this expense?')" title="Delete">Delete</button>
+        </form>
+      </td>
+      {% endif %}
+    </tr>
+    {% else %}
+    <tr><td colspan="5" class="muted">Nothing here.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

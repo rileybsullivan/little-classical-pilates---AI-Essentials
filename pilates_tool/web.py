@@ -1,0 +1,267 @@
+from datetime import date, datetime
+
+from flask import Flask, flash, g, redirect, render_template, request, url_for
+from jinja2 import pass_context
+
+from . import csv_import, db
+
+
+def create_app(db_path=None) -> Flask:
+    app = Flask(__name__)
+    app.config["SECRET_KEY"] = "local-only-app"
+    app.config["DB_PATH"] = db_path
+
+    def conn():
+        if "conn" not in g:
+            g.conn = db.connect(app.config["DB_PATH"])
+        return g.conn
+
+    @app.teardown_appcontext
+    def close(_exc):
+        c = g.pop("conn", None)
+        if c is not None:
+            c.close()
+
+    @app.context_processor
+    def inject():
+        return {"pending": db.uncategorized_count(conn()),
+                "charges_negative": db.charges_negative(conn())}
+
+    @app.template_filter("money")
+    @pass_context
+    def money(ctx, value):
+        # Amounts are stored as positive = spent; the display setting only flips how they look.
+        if ctx.get("charges_negative"):
+            value = -value
+        return f"-${abs(value):,.2f}" if value < 0 else f"${value:,.2f}"
+
+    @app.post("/settings/sign")
+    def toggle_sign():
+        db.set_charges_negative(conn(), not db.charges_negative(conn()))
+        conn().commit()
+        return redirect(request.referrer or url_for("dashboard"))
+
+    @app.route("/")
+    def dashboard():
+        month = request.args.get("month") or date.today().strftime("%Y-%m")
+        rows = conn().execute(
+            """SELECT COALESCE(category, 'Uncategorized') AS category, SUM(amount) AS total
+               FROM expenses WHERE substr(date, 1, 7) = ? AND kind IS NULL
+               GROUP BY 1 ORDER BY total DESC""",
+            (month,),
+        ).fetchall()
+        total = sum(r["total"] for r in rows)
+        biggest = max((r["total"] for r in rows), default=0) or 1
+        months = [r[0] for r in conn().execute(
+            "SELECT DISTINCT substr(date, 1, 7) FROM expenses WHERE kind IS NULL ORDER BY 1 DESC")]
+        if month not in months:
+            months.insert(0, month)
+        # Year to date: January 1 of the selected month's year through the end of that month.
+        ytd = conn().execute(
+            "SELECT COALESCE(SUM(amount), 0) FROM expenses "
+            "WHERE kind IS NULL AND substr(date, 1, 4) = ? AND substr(date, 1, 7) <= ?",
+            (month[:4], month)).fetchone()[0]
+        excluded = conn().execute(
+            "SELECT COUNT(*) FROM expenses WHERE substr(date, 1, 7) = ? AND kind IS NOT NULL",
+            (month,)).fetchone()[0]
+        return render_template("dashboard.html", month=month, months=months,
+                               rows=rows, total=total, biggest=biggest, excluded=excluded, ytd=ytd)
+
+    @app.route("/categorize")
+    def categorize():
+        after = request.args.get("after", 0, type=int)
+        c = conn()
+        exp = c.execute(
+            "SELECT * FROM expenses WHERE category IS NULL AND kind IS NULL AND id > ? ORDER BY id LIMIT 1",
+            (after,)
+        ).fetchone() or c.execute(
+            "SELECT * FROM expenses WHERE category IS NULL AND kind IS NULL ORDER BY id LIMIT 1"
+        ).fetchone()
+        if exp is None:
+            return render_template("categorize.html", exp=None)
+        return render_template("categorize.html", exp=exp, categories=db.categories(c),
+                               suggestion=db.suggest_category(c, exp["description"]))
+
+    @app.post("/categorize/<int:expense_id>")
+    def save_category(expense_id):
+        c = conn()
+        category = request.form.get("new_category", "").strip() or request.form.get("category", "")
+        if not category:
+            flash("Pick a category first.")
+            return redirect(url_for("categorize"))
+        db.add_category(c, category)
+        c.execute("UPDATE expenses SET category=? WHERE id=?", (category, expense_id))
+        if request.form.get("remember"):
+            desc = c.execute("SELECT description FROM expenses WHERE id=?", (expense_id,)).fetchone()[0]
+            key = db.merchant_key(desc)
+            if key:
+                c.execute("INSERT OR REPLACE INTO rules VALUES (?, ?)", (key, category))
+        c.commit()
+        return redirect(url_for("categorize"))
+
+    @app.route("/review")
+    def review():
+        groups, unknown = db.grouped_suggestions(conn())
+        return render_template("review.html", groups=groups, unknown=unknown,
+                               categories=db.categories(conn()))
+
+    @app.post("/review/approve")
+    def approve_group():
+        c = conn()
+        category = request.form.get("category", "").strip()
+        ids = [int(i) for i in request.form.getlist("ids")]
+        if not category or not ids:
+            flash("Nothing was approved. Tick at least one charge and choose a category.")
+            return redirect(url_for("review"))
+        db.add_category(c, category)
+        c.executemany("UPDATE expenses SET category=? WHERE id=? AND category IS NULL",
+                      [(category, i) for i in ids])
+        c.commit()
+        flash(f"Categorized {len(ids)} charge(s) as {category}.")
+        return redirect(url_for("review"))
+
+    @app.route("/expenses")
+    def expenses():
+        c = conn()
+        category = request.args.get("category", "")
+        month = request.args.get("month", "")
+        sql, params = "SELECT * FROM expenses WHERE 1=1", []
+        if category == "__ignored__":
+            sql += " AND kind IS NOT NULL"
+        else:
+            sql += " AND kind IS NULL"  # deposits / personal items never count as expenses
+            if category == "__none__":
+                sql += " AND category IS NULL"
+            elif category:
+                sql += " AND category = ?"
+                params.append(category)
+        if month:
+            sql += " AND substr(date, 1, 7) = ?"
+            params.append(month)
+        rows = c.execute(sql + " ORDER BY date DESC, id DESC", params).fetchall()
+        months = [r[0] for r in c.execute(
+            "SELECT DISTINCT substr(date, 1, 7) FROM expenses ORDER BY 1 DESC")]
+        return render_template("expenses.html", rows=rows, categories=db.categories(c),
+                               months=months, category=category, month=month,
+                               total=sum(r["amount"] for r in rows), kinds=db.KINDS)
+
+    @app.route("/excluded")
+    def excluded_items():
+        c = conn()
+        kind = request.args.get("kind", "")
+        summary = {k: {"count": 0, "total": 0.0} for k in db.KINDS}
+        for r in c.execute("SELECT kind, COUNT(*) n, SUM(amount) total FROM expenses "
+                           "WHERE kind IS NOT NULL GROUP BY kind"):
+            if r["kind"] in summary:
+                summary[r["kind"]] = {"count": r["n"], "total": r["total"]}
+        sql, params = "SELECT * FROM expenses WHERE kind IS NOT NULL", []
+        if kind in db.KINDS:
+            sql += " AND kind = ?"
+            params.append(kind)
+        else:
+            kind = ""
+        rows = c.execute(sql + " ORDER BY date DESC, id DESC", params).fetchall()
+        return render_template("excluded.html", rows=rows, kind=kind, kinds=db.KINDS, summary=summary,
+                               all_count=sum(s["count"] for s in summary.values()))
+
+    @app.post("/expenses/<int:expense_id>/relabel")
+    def relabel_expense(expense_id):
+        kind = request.form.get("kind") or None  # empty = back to business expenses
+        try:
+            db.set_kind(conn(), expense_id, kind)
+        except ValueError:
+            return redirect(request.referrer or url_for("excluded_items"))
+        conn().commit()
+        flash("Relabeled as " + db.KINDS[kind].lower() + "." if kind
+              else "Moved back to your expenses. Categorize it from the Review suggestions tab.")
+        return redirect(request.referrer or url_for("excluded_items"))
+
+    @app.post("/expenses/<int:expense_id>/mark")
+    def mark_expense(expense_id):
+        kind = request.args.get("kind") or None  # 'deposit', 'personal', or empty to restore
+        try:
+            db.set_kind(conn(), expense_id, kind)
+        except ValueError:
+            return redirect(request.referrer or url_for("expenses"))
+        conn().commit()
+        flash("Marked as " + db.KINDS[kind].lower() + " — it won't count toward expenses."
+              if kind else "Restored to your expenses.")
+        return redirect(request.referrer or url_for("expenses"))
+
+    @app.post("/expenses/<int:expense_id>/category")
+    def set_category(expense_id):
+        category = request.form.get("category") or None
+        conn().execute("UPDATE expenses SET category=? WHERE id=?", (category, expense_id))
+        conn().commit()
+        return redirect(request.referrer or url_for("expenses"))
+
+    @app.post("/expenses/<int:expense_id>/delete")
+    def delete_expense(expense_id):
+        conn().execute("DELETE FROM expenses WHERE id=?", (expense_id,))
+        conn().commit()
+        return redirect(request.referrer or url_for("expenses"))
+
+    @app.route("/add", methods=["GET", "POST"])
+    def add():
+        c = conn()
+        if request.method == "POST":
+            try:
+                amount = float(request.form["amount"].replace("$", "").replace(",", ""))
+            except ValueError:
+                flash("Amount must be a number.")
+                return redirect(url_for("add"))
+            category = request.form.get("new_category", "").strip() or request.form.get("category")
+            if category:
+                db.add_category(c, category)
+            db.add_expense(c, request.form["date"], request.form["description"].strip(),
+                           amount, category, request.form.get("notes", "").strip())
+            c.commit()
+            flash("Expense added.")
+            return redirect(url_for("expenses"))
+        return render_template("add.html", categories=db.categories(c), today=date.today().isoformat())
+
+    @app.route("/import", methods=["GET", "POST"])
+    def import_csv():
+        if request.method == "POST":
+            upload = request.files.get("file")
+            if not upload or not upload.filename:
+                flash("Choose a CSV file first.")
+                return redirect(url_for("import_csv"))
+            try:
+                text = upload.read().decode("utf-8-sig", errors="replace")
+                parsed = csv_import.parse(text, request.form.get("purchases_are", "auto"))
+            except (csv_import.CsvError, ValueError) as e:
+                flash(f"Couldn't read that file: {e}")
+                return redirect(url_for("import_csv"))
+            c = conn()
+            batch = db.next_batch(c)
+            added = sum(db.add_expense(c, d, desc, amt, source="card-import", batch=batch)
+                        for d, desc, amt in parsed)
+            if added:
+                db.record_import(c, batch, upload.filename, datetime.now().strftime("%Y-%m-%d %H:%M"))
+            c.commit()
+            skipped = len(parsed) - added
+            flash(f"Imported {added} new charge(s)" + (f", skipped {skipped} duplicate(s)." if skipped else "."))
+            return redirect(url_for("review") if added else url_for("expenses"))
+        return render_template("import.html", last_import_count=db.last_import_count(conn()),
+                               imports=db.list_imports(conn()))
+
+    @app.post("/import/<int:batch>/delete")
+    def delete_import(batch):
+        c = conn()
+        deleted = db.delete_import(c, batch)
+        c.commit()
+        flash(f"Deleted that import ({deleted} charge{'' if deleted == 1 else 's'}). You can upload a new file now."
+              if deleted else "That import was already gone.")
+        return redirect(url_for("import_csv"))
+
+    @app.post("/import/flip")
+    def flip_import():
+        c = conn()
+        flipped = db.flip_last_import(c)
+        c.commit()
+        flash(f"Flipped the sign on {flipped} charge(s) from your last import." if flipped
+              else "There's no import to fix.")
+        return redirect(url_for("expenses"))
+
+    return app

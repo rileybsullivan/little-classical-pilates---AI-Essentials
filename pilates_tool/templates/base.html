@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% if pending %}({{ pending }}) {% endif %}little classical studio Expense Tracker</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <header>
+    <h1>little classical studio<br>Expense Tracker</h1>
+    <nav>
+      <a href="{{ url_for('dashboard') }}">Overview</a>
+      <a href="{{ url_for('review') }}">Review suggestions{% if pending %} <span class="badge">{{ pending }}</span>{% endif %}</a>
+      <a href="{{ url_for('categorize') }}">Categorize</a>
+      <a href="{{ url_for('expenses') }}">All expenses</a>
+      <a href="{{ url_for('excluded_items') }}">Excluded items</a>
+      <a href="{{ url_for('add') }}">Add expense</a>
+      <a href="{{ url_for('import_csv') }}">Import charges</a>
+    </nav>
+  </header>
+  {% if pending and request.endpoint not in ('categorize', 'review') %}
+  <div class="reminder">
+    You have <strong>{{ pending }}</strong> charge{{ '' if pending == 1 else 's' }} waiting to be categorized.
+    <a href="{{ url_for('review') }}">Review suggestions &rarr;</a>
+  </div>
+  {% endif %}
+  <main>
+    {% for message in get_flashed_messages() %}<div class="flash">{{ message }}</div>{% endfor %}
+    {% block content %}{% endblock %}
+    <form method="post" action="{{ url_for('toggle_sign') }}" class="sign-toggle">
+      <button type="submit" class="link">Showing charges as {{ 'negative (−)' if charges_negative else 'positive (+)' }} — switch to {{ 'positive' if charges_negative else 'negative' }}</button>
+    </form>
+  </main>
+  <script>
+    // Use an odd number of ~1 inch stripes so sage green is on both outer edges.
+    function fitStripes() {
+      var w = document.documentElement.clientWidth;
+      var n = Math.max(1, Math.round(w / 96));
+      if (n % 2 === 0) n += (w / 96 > n ? 1 : -1);
+      document.documentElement.style.setProperty('--stripe', (w / n) + 'px');
+    }
+    fitStripes();
+    window.addEventListener('resize', fitStripes);
+  </script>
+</body>
+</html>

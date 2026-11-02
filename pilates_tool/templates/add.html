@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card">
+  <h2>Add an expense</h2>
+  <form method="post" class="stack">
+    <label>Date <input type="date" name="date" value="{{ today }}" required></label>
+    <label>Description <input type="text" name="description" placeholder="e.g. Reformer springs" required></label>
+    <label>Amount ($) <input type="text" name="amount" inputmode="decimal" placeholder="0.00" required></label>
+    <label>Category
+      <select name="category">
+        <option value="">— decide later —</option>
+        {% for c in categories %}<option value="{{ c }}">{{ c }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Or a new category <input type="text" name="new_category"></label>
+    <label>Notes <input type="text" name="notes"></label>
+    <div class="actions"><button type="submit">Add expense</button></div>
+  </form>
+</div>
+{% endblock %}

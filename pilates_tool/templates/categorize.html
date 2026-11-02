@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block content %}
+{% if not exp %}
+<div class="card big center">
+  <h2>All caught up 🎉</h2>
+  <p class="muted">Every charge has a category.</p>
+</div>
+{% else %}
+<div class="card big">
+  <div class="muted">What was this charge for? ({{ pending }} left)</div>
+  <div class="charge-desc">{{ exp.description }}</div>
+  <div class="charge-meta">{{ exp.date }} &middot; <strong>{{ exp.amount|money }}</strong></div>
+  {% if suggestion %}<div class="suggest">Suggested: <strong>{{ suggestion }}</strong></div>{% endif %}
+
+  <form method="post" action="{{ url_for('save_category', expense_id=exp.id) }}">
+    <div class="choices">
+      {% for c in categories %}
+      <label class="choice {{ 'suggested' if c == suggestion }}">
+        <input type="radio" name="category" value="{{ c }}" {{ 'checked' if c == suggestion }}> {{ c }}
+      </label>
+      {% endfor %}
+    </div>
+    <label>Or a new category <input type="text" name="new_category" placeholder="e.g. Music licensing"></label>
+    <label class="check"><input type="checkbox" name="remember" checked> Always suggest this category for charges like this</label>
+    <div class="actions">
+      <button type="submit">Save &amp; next</button>
+      <a class="button secondary" href="{{ url_for('categorize', after=exp.id) }}">Skip for now</a>
+    </div>
+    <div class="actions">
+      <span class="muted">Not an expense?</span>
+      <button type="submit" class="secondary" formaction="{{ url_for('mark_expense', expense_id=exp.id, kind='revenue') }}">It's revenue</button>
+      <button type="submit" class="secondary" formaction="{{ url_for('mark_expense', expense_id=exp.id, kind='deposit') }}">It's a deposit</button>
+      <button type="submit" class="secondary" formaction="{{ url_for('mark_expense', expense_id=exp.id, kind='personal') }}">Not a business expense</button>
+    </div>
+  </form>
+</div>
+{% endif %}
+{% endblock %}

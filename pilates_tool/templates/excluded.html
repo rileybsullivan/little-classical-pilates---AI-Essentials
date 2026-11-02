@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card">
+  <h2>Excluded items</h2>
+  <p class="muted">Line items you've labeled as revenue, deposits or non-business expenses. They don't count toward your expense totals.
+     Use the label menu to change one, or send it back to your expenses.</p>
+  <div class="chips">
+    <a class="chip {{ 'active' if not kind }}" href="{{ url_for('excluded_items') }}">All <strong>{{ all_count }}</strong></a>
+    {% for k, label in kinds.items() %}
+    <a class="chip {{ 'active' if kind == k }}" href="{{ url_for('excluded_items', kind=k) }}">
+      {{ label }} <strong>{{ summary[k].count }}</strong>
+      <span class="muted small">{{ summary[k].total|money }}</span>
+    </a>
+    {% endfor %}
+  </div>
+</div>
+
+<div class="card">
+  <table>
+    <thead><tr><th>Date</th><th>Description</th><th class="num">Amount</th><th>Label</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+    <tr>
+      <td>{{ r.date }}</td>
+      <td>{{ r.description }}{% if r.notes %}<div class="muted small">{{ r.notes }}</div>{% endif %}</td>
+      <td class="num">{{ r.amount|money }}</td>
+      <td>
+        <form method="post" action="{{ url_for('relabel_expense', expense_id=r.id) }}">
+          <select name="kind" onchange="this.form.submit()">
+            {% for k, label in kinds.items() %}<option value="{{ k }}" {{ 'selected' if k == r.kind }}>{{ label }}</option>{% endfor %}
+            <option value="">↩ Back to expenses</option>
+          </select>
+        </form>
+      </td>
+    </tr>
+    {% else %}
+    <tr><td colspan="4" class="muted">Nothing labeled here yet. Use the Revenue, Deposit or Not business buttons on a charge to add one.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

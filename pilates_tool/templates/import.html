@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card">
+  <h2>Import new charges</h2>
+  <p class="muted">Download recent transactions as a CSV from your business credit card's website, then upload it here.
+     Charges you've already imported are skipped, and each new one is added to your categorize list.</p>
+  <form method="post" enctype="multipart/form-data" class="stack">
+    <label>CSV file <input type="file" name="file" accept=".csv,text/csv" required></label>
+    <label>In this file, purchases are shown as
+      <select name="purchases_are">
+        <option value="auto">Not sure (detect automatically)</option>
+        <option value="positive">Positive numbers</option>
+        <option value="negative">Negative numbers</option>
+      </select>
+    </label>
+    <div class="actions"><button type="submit">Import</button></div>
+  </form>
+</div>
+{% if imports %}
+<div class="card">
+  <h2>Previous imports</h2>
+  <p class="muted">Uploading a newer file that overlaps an old one only adds the new charges. To replace an import
+     completely, delete it here and upload the new file. Deleting removes its charges, but not ones you added by hand.
+     Your category choices are remembered, but Revenue / Deposit / Not business marks will need to be set again.</p>
+  <table>
+    <thead><tr><th>Import</th><th>Dates covered</th><th class="num">Charges</th><th class="num">Sorted</th><th></th></tr></thead>
+    <tbody>
+    {% for i in imports %}
+    <tr>
+      <td>{% if i.imported_at %}{{ i.imported_at }}{% if i.filename %}<div class="muted small">{{ i.filename }}</div>{% endif %}{% else %}Earlier import{% endif %}</td>
+      <td>{{ i.first_date }} to {{ i.last_date }}</td>
+      <td class="num">{{ i.charges }}</td>
+      <td class="num">{{ i.handled }} of {{ i.charges }}</td>
+      <td class="mark-cell">
+        <form method="post" action="{{ url_for('delete_import', batch=i.batch) }}" class="row-form"
+              onsubmit="return confirm('Delete this import and its {{ i.charges }} charges ({{ i.handled }} already categorized or marked)? This cannot be undone.')">
+          <button type="submit" class="mini">Delete import</button>
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+{% if last_import_count %}
+<div class="card">
+  <h2>Charges and refunds swapped?</h2>
+  <p class="muted">Only use this if the wrong option was chosen above, so that deposits and refunds are being counted as spending (or the reverse).
+     It reverses the direction of the {{ last_import_count }} charge{{ '' if last_import_count == 1 else 's' }} from your most recent import. Categories you've already set are kept.
+     To change whether charges are <em>shown</em> with a minus sign, use the link at the bottom of any page.</p>
+  <form method="post" action="{{ url_for('flip_import') }}" onsubmit="return confirm('Flip the sign on all {{ last_import_count }} charges from your last import?')">
+    <button type="submit" class="secondary">Flip + / &minus; on last import</button>
+  </form>
+</div>
+{% endif %}
+{% endblock %}
