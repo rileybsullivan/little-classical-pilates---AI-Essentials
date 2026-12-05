@@ -59,7 +59,7 @@ def parse(text: str, purchases_are: str = "auto") -> list[tuple[str, str, float]
             break
     else:
         raise CsvError(
-            "Couldn't find Date, Description and Amount columns. "
+            "Couldn't find Date, Description, and Amount columns. "
             f"First row was: {', '.join(rows[0])}"
         )
 

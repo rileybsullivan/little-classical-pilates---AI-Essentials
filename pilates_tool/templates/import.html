@@ -1,8 +1,15 @@
 {% extends "base.html" %}
 {% block content %}
+{% if not pdf_ready %}
+<div class="reminder" style="border-radius:8px;margin-bottom:16px">
+  <strong>PDF statements can't be imported on this computer yet</strong> &mdash; a required add-on (pypdf) is missing. CSV files still work.
+  To fix it, open a terminal in the project folder, activate the virtual environment (<code>.venv\Scripts\activate</code>), and run
+  <code>pip install -e ".[dev]"</code>, then restart the app.
+</div>
+{% endif %}
 <div class="card">
   <h2>Import new charges</h2>
-  <p class="muted">Download recent transactions as a CSV, or a bank / credit card statement as a PDF, then upload it here. For PDFs only the date, description and amount of each transaction are read; account numbers and other personal details are never saved (the PDF itself isn't kept either).
+  <p class="muted">Download recent transactions as a CSV, or a bank / credit card statement as a PDF, then upload it here. For PDFs only the date, description, and amount of each transaction are read; account numbers and other personal details are never saved (the PDF itself isn't kept either).
      Charges you've already imported are skipped, and each new one is added to your categorize list.</p>
   <form method="post" enctype="multipart/form-data" class="stack">
     <label>CSV or PDF file <input type="file" name="file" accept=".csv,text/csv,.pdf,application/pdf" required></label>
@@ -33,7 +40,7 @@
       <td class="num">{{ i.handled }} of {{ i.charges }}</td>
       <td class="mark-cell">
         <form method="post" action="{{ url_for('delete_import', batch=i.batch) }}" class="row-form"
-              onsubmit="return confirm('Delete this import and its {{ i.charges }} charges ({{ i.handled }} already categorized or marked)? This cannot be undone.')">
+              onsubmit="return confirm('Delete this import and its {{ i.charges }} charges ({{ i.handled }} already categorized or marked)?{% if i.receipts %}\n\n⚠ This will also permanently delete the {{ i.receipts }} receipt{{ '' if i.receipts == 1 else 's' }} attached to these charges.{% endif %}\n\nThis cannot be undone.')">
           <button type="submit" class="mini">Delete import</button>
         </form>
       </td>

@@ -119,12 +119,25 @@ def _parse_multiline(text, year, close_month):
     return rows
 
 
+def available() -> bool:
+    """True if the pypdf add-on is installed (CSV import works without it)."""
+    try:
+        import pypdf  # noqa: F401
+    except ImportError:
+        return False
+    return True
+
+
+MISSING_MESSAGE = ("PDF import needs an add-on that isn't installed on this computer. Open a terminal in the "
+                   "project folder, activate the virtual environment, and run: pip install -e \".[dev]\"")
+
+
 def extract_text(data: bytes) -> str:
     try:
         from pypdf import PdfReader
         from pypdf.errors import PdfReadError
     except ImportError as e:  # pragma: no cover
-        raise CsvError("PDF support needs the 'pypdf' package (pip install pypdf).") from e
+        raise CsvError(MISSING_MESSAGE) from e
     try:
         reader = PdfReader(io.BytesIO(data))
         if reader.is_encrypted and not reader.decrypt(""):

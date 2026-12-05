@@ -1,6 +1,6 @@
 from datetime import date, datetime
 
-from flask import Flask, Response, flash, g, redirect, render_template, request, url_for
+from flask import Flask, Response, abort, flash, g, redirect, render_template, request, url_for
 from jinja2 import pass_context
 
 from . import csv_import, db, pdf_import, tax_export
@@ -163,6 +163,7 @@ def create_app(db_path=None) -> Flask:
         months = [r[0] for r in c.execute(
             "SELECT DISTINCT substr(date, 1, 7) FROM expenses ORDER BY 1 DESC")]
         return render_template("expenses.html", rows=rows, categories=db.categories(c),
+                               receipt_counts=db.receipt_counts(c),
                                months=months, category=category, month=month,
                                total=sum(r["amount"] for r in rows), kinds=db.KINDS)
 
@@ -219,9 +220,75 @@ def create_app(db_path=None) -> Flask:
 
     @app.post("/expenses/<int:expense_id>/delete")
     def delete_expense(expense_id):
+        conn().execute("DELETE FROM receipts WHERE expense_id=?", (expense_id,))
         conn().execute("DELETE FROM expenses WHERE id=?", (expense_id,))
         conn().commit()
         return redirect(request.referrer or url_for("expenses"))
+
+    def save_receipts(c, expense_id):
+        """Attach every file in the request's 'files' field to an expense. Returns (added, problems)."""
+        added, problems = 0, []
+        for upload in request.files.getlist("files"):
+            if not upload.filename:
+                continue
+            try:
+                db.add_receipt(c, expense_id, upload.filename[:200], upload.read(),
+                               datetime.now().strftime("%Y-%m-%d %H:%M"))
+                added += 1
+            except ValueError as e:
+                problems.append(str(e))
+        return added, problems
+
+    @app.get("/expenses/<int:expense_id>/receipts")
+    def receipts(expense_id):
+        c = conn()
+        exp = c.execute("SELECT * FROM expenses WHERE id=?", (expense_id,)).fetchone()
+        if exp is None:
+            abort(404)
+        back = request.args.get("back", "")
+        if not back.startswith("/") or back.startswith("//"):  # only ever link back into this app
+            back = ""
+        return render_template("receipts.html", exp=exp, receipts=db.receipts_for(c, expense_id),
+                               types=db.RECEIPT_TYPES, inline=db.RECEIPT_INLINE,
+                               back=back or url_for("expenses"), has_back=bool(back))
+
+    @app.post("/expenses/<int:expense_id>/receipts")
+    def upload_receipts(expense_id):
+        c = conn()
+        added, problems = save_receipts(c, expense_id)
+        c.commit()
+        if added:
+            flash(f"Attached {added} file{'' if added == 1 else 's'}.")
+        for p in problems:
+            flash(p)
+        if not added and not problems:
+            flash("Choose a photo or PDF first.")
+        wants_json = request.headers.get("X-Requested-With") == "fetch"
+        if wants_json:  # drag-and-drop upload: the page reloads itself afterwards
+            return {"added": added, "problems": problems}, (200 if added or not problems else 400)
+        return redirect(url_for("receipts", expense_id=expense_id, back=request.args.get("back") or None))
+
+    @app.get("/receipts/<int:receipt_id>")
+    def receipt_file(receipt_id):
+        row = conn().execute("SELECT * FROM receipts WHERE id=?", (receipt_id,)).fetchone()
+        if row is None:
+            abort(404)
+        inline = row["mimetype"] in db.RECEIPT_INLINE and not request.args.get("download")
+        name = row["filename"].replace('"', "").replace("\r", "").replace("\n", "")
+        return Response(row["data"], mimetype=row["mimetype"], headers={
+            "Content-Disposition": f'{"inline" if inline else "attachment"}; filename="{name}"',
+            "X-Content-Type-Options": "nosniff",  # only whitelisted image/PDF bytes are ever served, as that type
+        })
+
+    @app.post("/receipts/<int:receipt_id>/delete")
+    def delete_receipt(receipt_id):
+        c = conn()
+        expense_id = db.delete_receipt(c, receipt_id)
+        c.commit()
+        if expense_id is None:
+            return redirect(url_for("expenses"))
+        flash("Removed that receipt.")
+        return redirect(url_for("receipts", expense_id=expense_id, back=request.args.get("back") or None))
 
     @app.route("/add", methods=["GET", "POST"])
     def add():
@@ -237,8 +304,14 @@ def create_app(db_path=None) -> Flask:
                 db.add_category(c, category)
             db.add_expense(c, request.form["date"], request.form["description"].strip(),
                            amount, category, request.form.get("notes", "").strip())
+            expense_id = c.execute("SELECT last_insert_rowid()").fetchone()[0]
+            added, problems = save_receipts(c, expense_id)
             c.commit()
-            flash("Expense added.")
+            flash("Expense added" + (f" with {added} receipt{'' if added == 1 else 's'}." if added else "."))
+            if problems:  # keep the expense, and show what went wrong where she can retry the attachment
+                for p in problems:
+                    flash(p)
+                return redirect(url_for("receipts", expense_id=expense_id))
             return redirect(url_for("expenses"))
         return render_template("add.html", categories=db.categories(c), today=date.today().isoformat())
 
@@ -269,7 +342,7 @@ def create_app(db_path=None) -> Flask:
             skipped = len(parsed) - added
             flash(f"Imported {added} new charge(s)" + (f", skipped {skipped} duplicate(s)." if skipped else "."))
             return redirect(url_for("review") if added else url_for("expenses"))
-        return render_template("import.html", last_import_count=db.last_import_count(conn()),
+        return render_template("import.html", pdf_ready=pdf_import.available(), last_import_count=db.last_import_count(conn()),
                                imports=db.list_imports(conn()))
 
     @app.post("/import/<int:batch>/delete")

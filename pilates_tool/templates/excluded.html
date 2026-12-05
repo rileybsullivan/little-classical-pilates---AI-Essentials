@@ -2,9 +2,11 @@
 {% block content %}
 <div class="card">
   <h2>Revenue and non-business items</h2>
-  <p class="muted">Line items you've labeled as <strong>revenue</strong> (deposits and other income, counted on the <a href="{{ url_for('profit') }}">Profit &amp; loss</a> page)
+  <p class="muted">Line items that you've labeled as <strong>revenue</strong> (deposits and other income, counted on the <a href="{{ url_for('profit') }}">Profit &amp; loss</a> page)
      or <strong>not a business expense</strong> (like transfers from your own account or card payments, left out of everything).
      Use the label menu to change one, or send it back to your expenses.</p>
+  <p><strong>Non-business items are excluded from the Expense Tracker's expense and revenue summaries</strong> (Overview, Profit &amp; loss, and the tax export).
+     Only items labeled as revenue count toward revenue.</p>
   <div class="chips">
     <a class="chip {{ 'active' if not kind }}" href="{{ url_for('excluded_items') }}">All <strong>{{ all_count }}</strong></a>
     {% for k, label in kinds.items() %}
@@ -16,11 +18,11 @@
   </div>
 </div>
 
-<div class="card">
+{% macro item_table(items, empty_message) %}
   <table>
     <thead><tr><th>Date</th><th>Description</th><th class="num">Amount</th><th>Label</th></tr></thead>
     <tbody>
-    {% for r in rows %}
+    {% for r in items %}
     <tr>
       <td>{{ r.date }}</td>
       <td>{{ r.description }}{% if r.notes %}<div class="muted small">{{ r.notes }}</div>{% endif %}</td>
@@ -35,9 +37,20 @@
       </td>
     </tr>
     {% else %}
-    <tr><td colspan="4" class="muted">Nothing labeled here yet. Use the Revenue or Not business buttons on a charge to add one.</td></tr>
+    <tr><td colspan="4" class="muted">{{ empty_message }}</td></tr>
     {% endfor %}
     </tbody>
   </table>
+{% endmacro %}
+
+{% for k, label in kinds.items() %}
+{% if not kind or kind == k %}
+<div class="card">
+  <h2>{{ label }}{% if k == 'revenue' %} <span class="muted small">&mdash; counted as income on Profit &amp; loss</span>
+      {% else %} <span class="muted small">&mdash; left out of all expense and revenue summaries</span>{% endif %}</h2>
+  {{ item_table(rows|selectattr('kind', 'equalto', k)|list,
+     'Nothing labeled as ' ~ label.lower() ~ ' yet. Use the ' ~ ('Revenue' if k == 'revenue' else 'Not business') ~ ' button on a charge to add one.') }}
 </div>
+{% endif %}
+{% endfor %}
 {% endblock %}

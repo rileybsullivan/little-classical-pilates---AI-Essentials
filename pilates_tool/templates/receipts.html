@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block content %}
+{% set back_arg = {'back': back} if has_back else {} %}
+<p><a href="{{ back }}">&larr; Back to expenses</a></p>
+<div class="card">
+  <h2>Receipts</h2>
+  <div class="charge-desc">{{ exp.description }}</div>
+  <div class="charge-meta">{{ exp.date }} &middot; {{ exp.amount|money }}{% if exp.notes %} &middot; {{ exp.notes }}{% endif %}</div>
+
+  <form method="post" enctype="multipart/form-data" id="upload-form"
+        action="{{ url_for('upload_receipts', expense_id=exp.id, **back_arg) }}">
+    <div class="dropzone" id="dropzone">
+      <p><strong>Drag a photo or PDF here</strong></p>
+      <p class="muted small">or</p>
+      <label class="button" for="file-input">Choose files</label>
+      <input type="file" name="files" id="file-input" multiple class="visually-hidden"
+             accept="image/*,application/pdf,.heic,.pdf">
+      <p class="muted small" id="drop-status">JPEG, PNG, WebP, GIF, HEIC, or PDF, up to 20 MB each.</p>
+    </div>
+  </form>
+</div>
+
+<div class="card">
+  {% if receipts %}
+  <div class="receipt-grid">
+    {% for r in receipts %}
+    <div class="receipt">
+      {% if r.mimetype.startswith('image/') and r.mimetype in inline %}
+      <a href="{{ url_for('receipt_file', receipt_id=r.id) }}" target="_blank"><img src="{{ url_for('receipt_file', receipt_id=r.id) }}" alt="{{ r.filename }}" loading="lazy"></a>
+      {% else %}
+      <a href="{{ url_for('receipt_file', receipt_id=r.id) }}" target="_blank" class="file-icon">{{ 'PDF' if r.mimetype == 'application/pdf' else 'FILE' }}</a>
+      {% endif %}
+      <div class="receipt-name" title="{{ r.filename }}">{{ r.filename }}</div>
+      <div class="muted small">{{ types[r.mimetype] }} &middot; {{ (r.size / 1024)|round|int }} KB &middot; {{ r.added_at }}</div>
+      <div class="receipt-actions">
+        <a href="{{ url_for('receipt_file', receipt_id=r.id, download=1) }}">Download</a>
+        <form method="post" action="{{ url_for('delete_receipt', receipt_id=r.id, **back_arg) }}" class="row-form">
+          <button type="submit" class="link danger" onclick="return confirm('Remove this receipt?')">Remove</button>
+        </form>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="muted">No receipts attached yet.</p>
+  {% endif %}
+</div>
+
+<script>
+(function () {
+  var zone = document.getElementById('dropzone'), input = document.getElementById('file-input');
+  var form = document.getElementById('upload-form'), status = document.getElementById('drop-status');
+  function send(files) {
+    if (!files.length) return;
+    var data = new FormData();
+    for (var i = 0; i < files.length; i++) data.append('files', files[i]);
+    status.textContent = 'Uploading ' + files.length + ' file(s)…';
+    fetch(form.action, {method: 'POST', body: data, headers: {'X-Requested-With': 'fetch'}})
+      .then(function () { location.reload(); })  // flashed messages (success or problems) show after reload
+      .catch(function () { status.textContent = 'Upload failed. Please try again.'; });
+  }
+  input.addEventListener('change', function () { send(input.files); });
+  ['dragenter', 'dragover'].forEach(function (t) {
+    zone.addEventListener(t, function (e) { e.preventDefault(); zone.classList.add('over'); });
+  });
+  ['dragleave', 'drop'].forEach(function (t) {
+    zone.addEventListener(t, function (e) { e.preventDefault(); zone.classList.remove('over'); });
+  });
+  zone.addEventListener('drop', function (e) { send(e.dataTransfer.files); });
+  // A file dropped outside the box would make the browser navigate away from the page.
+  window.addEventListener('dragover', function (e) { e.preventDefault(); });
+  window.addEventListener('drop', function (e) { e.preventDefault(); });
+})();
+</script>
+{% endblock %}

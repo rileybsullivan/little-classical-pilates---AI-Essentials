@@ -92,7 +92,79 @@ CREATE TABLE IF NOT EXISTS expenses (
     batch INTEGER                  -- which CSV import added it (NULL = the first import, or manual)
 );
 CREATE INDEX IF NOT EXISTS idx_expenses_date ON expenses(date);
+CREATE TABLE IF NOT EXISTS receipts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    expense_id INTEGER NOT NULL,
+    filename TEXT NOT NULL,
+    mimetype TEXT NOT NULL,
+    data BLOB NOT NULL,
+    added_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_receipts_expense ON receipts(expense_id);
 """
+
+MAX_RECEIPT_BYTES = 20 * 1024 * 1024
+
+# Receipt file types, recognised by the file's first bytes (never by its name or the browser's claim).
+# Phone photos are usually JPEG, or HEIC from iPhones.
+RECEIPT_TYPES = {
+    "image/jpeg": "JPEG photo", "image/png": "PNG image", "image/webp": "WebP image",
+    "image/gif": "GIF image", "image/heic": "HEIC photo", "application/pdf": "PDF",
+}
+# Types a browser can show directly; anything else (HEIC) is offered as a download.
+RECEIPT_INLINE = {"image/jpeg", "image/png", "image/webp", "image/gif", "application/pdf"}
+
+
+def sniff_receipt_type(data: bytes) -> str | None:
+    head = data[:16]
+    if head.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if head.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if head.startswith((b"GIF87a", b"GIF89a")):
+        return "image/gif"
+    if head[:4] == b"RIFF" and head[8:12] == b"WEBP":
+        return "image/webp"
+    if head[4:8] == b"ftyp" and head[8:12] in (b"heic", b"heix", b"hevc", b"mif1", b"heim", b"heis"):
+        return "image/heic"
+    if data.lstrip()[:5] == b"%PDF-":
+        return "application/pdf"
+    return None
+
+
+def add_receipt(conn: sqlite3.Connection, expense_id: int, filename: str, data: bytes, added_at: str) -> int:
+    """Attach a photo or PDF to an expense and return the receipt id. Raises ValueError if it can't be used."""
+    if not conn.execute("SELECT 1 FROM expenses WHERE id=?", (expense_id,)).fetchone():
+        raise ValueError("That expense no longer exists.")
+    if not data:
+        raise ValueError(f"{filename or 'The file'} is empty.")
+    if len(data) > MAX_RECEIPT_BYTES:
+        raise ValueError(f"{filename} is larger than {MAX_RECEIPT_BYTES // (1024 * 1024)} MB.")
+    mimetype = sniff_receipt_type(data)
+    if mimetype is None:
+        raise ValueError(f"{filename} isn't a photo or PDF (JPEG, PNG, WebP, GIF, HEIC, and PDF are supported).")
+    return conn.execute(
+        "INSERT INTO receipts (expense_id, filename, mimetype, data, added_at) VALUES (?,?,?,?,?)",
+        (expense_id, filename or "receipt", mimetype, data, added_at)).lastrowid
+
+
+def receipts_for(conn: sqlite3.Connection, expense_id: int) -> list[sqlite3.Row]:
+    """An expense's receipts (without the file contents), oldest first."""
+    return conn.execute(
+        "SELECT id, expense_id, filename, mimetype, length(data) AS size, added_at "
+        "FROM receipts WHERE expense_id=? ORDER BY id", (expense_id,)).fetchall()
+
+
+def receipt_counts(conn: sqlite3.Connection) -> dict[int, int]:
+    return {r[0]: r[1] for r in conn.execute("SELECT expense_id, COUNT(*) FROM receipts GROUP BY expense_id")}
+
+
+def delete_receipt(conn: sqlite3.Connection, receipt_id: int) -> int | None:
+    """Remove one receipt; returns its expense id (None if it was already gone)."""
+    row = conn.execute("SELECT expense_id FROM receipts WHERE id=?", (receipt_id,)).fetchone()
+    if row:
+        conn.execute("DELETE FROM receipts WHERE id=?", (receipt_id,))
+    return row["expense_id"] if row else None
 
 
 def connect(path: Path | str | None = None) -> sqlite3.Connection:
@@ -304,7 +376,9 @@ def list_imports(conn: sqlite3.Connection) -> list[dict]:
         """SELECT COALESCE(e.batch, 0) AS batch, COUNT(*) AS charges,
                   MIN(e.date) AS first_date, MAX(e.date) AS last_date,
                   SUM(e.category IS NOT NULL OR e.kind IS NOT NULL) AS handled,
-                  i.filename, i.imported_at
+                  i.filename, i.imported_at,
+                  (SELECT COUNT(*) FROM receipts r JOIN expenses x ON x.id = r.expense_id
+                   WHERE x.source = 'card-import' AND COALESCE(x.batch, 0) = COALESCE(e.batch, 0)) AS receipts
            FROM expenses e LEFT JOIN imports i ON i.batch = COALESCE(e.batch, 0)
            WHERE e.source = 'card-import'
            GROUP BY COALESCE(e.batch, 0) ORDER BY 1 DESC"""
@@ -324,6 +398,7 @@ def delete_import(conn: sqlite3.Connection, batch: int) -> int:
         key = merchant_key(row["description"])
         if key:
             conn.execute("INSERT OR IGNORE INTO rules VALUES (?, ?)", (key, row["category"]))
+    conn.execute(f"DELETE FROM receipts WHERE expense_id IN (SELECT id FROM expenses WHERE {where})", (batch,))
     deleted = conn.execute(f"DELETE FROM expenses WHERE {where}", (batch,)).rowcount
     conn.execute("DELETE FROM imports WHERE batch=?", (batch,))
     return deleted

@@ -450,3 +450,144 @@ def test_bulk_mark_selected_as_revenue_and_personal(client):
     left = re.findall(r'name="ids" value="(\d+)"', client.get("/review").data.decode())
     assert [int(x) for x in left] == ids[3:]
     assert b"Nothing was changed" in client.post("/review/mark?kind=revenue", data={}, follow_redirects=True).data
+
+
+JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 50
+PDF = b"%PDF-1.4\n%fake\n"
+
+
+def _expense_id(client):
+    client.post("/add", data={"date": "2026-11-05", "description": "Ballet shoes", "amount": "30", "category": "Supplies"})
+    return 1
+
+
+def _upload(client, eid, name, data):
+    import io
+    return client.post(f"/expenses/{eid}/receipts", data={"files": (io.BytesIO(data), name)},
+                       content_type="multipart/form-data", follow_redirects=True)
+
+
+def test_attach_view_and_remove_receipt(client):
+    eid = _expense_id(client)
+    assert b"Attached 1 file" in _upload(client, eid, "shoes.jpg", JPEG).data
+    _upload(client, eid, "invoice.pdf", PDF)
+    assert b"Receipts (2)" in client.get("/expenses").data
+    page = client.get(f"/expenses/{eid}/receipts").data
+    assert b"shoes.jpg" in page and b"invoice.pdf" in page
+    r = client.get("/receipts/1")
+    assert r.data == JPEG and r.mimetype == "image/jpeg"
+    assert "inline" in r.headers["Content-Disposition"]
+    assert "attachment" in client.get("/receipts/1?download=1").headers["Content-Disposition"]
+    client.post("/receipts/1/delete")
+    assert client.get("/receipts/1").status_code == 404
+    assert b"Receipts (1)" in client.get("/expenses").data
+
+
+def test_receipt_rejects_non_photo_or_pdf(client):
+    eid = _expense_id(client)
+    page = _upload(client, eid, "evil.pdf", b"<html><script>alert(1)</script></html>")
+    assert b"isn&#39;t a photo or PDF" in page.data
+    assert client.get("/receipts/1").status_code == 404
+
+
+def test_receipt_type_comes_from_contents_not_name(client):
+    eid = _expense_id(client)
+    _upload(client, eid, "scan.txt", PDF)
+    assert client.get("/receipts/1").mimetype == "application/pdf"
+
+
+def test_deleting_expense_removes_its_receipts(client):
+    eid = _expense_id(client)
+    _upload(client, eid, "shoes.jpg", JPEG)
+    client.post(f"/expenses/{eid}/delete")
+    assert client.get("/receipts/1").status_code == 404
+
+
+def test_fetch_upload_returns_json(client):
+    import io
+    eid = _expense_id(client)
+    r = client.post(f"/expenses/{eid}/receipts", data={"files": (io.BytesIO(JPEG), "a.jpg")},
+                    content_type="multipart/form-data", headers={"X-Requested-With": "fetch"})
+    assert r.get_json() == {"added": 1, "problems": []}
+
+
+def test_receipts_page_ignores_offsite_back_link(client):
+    eid = _expense_id(client)
+    page = client.get(f"/expenses/{eid}/receipts?back=javascript:alert(1)").data
+    assert b"javascript:" not in page
+
+
+def test_delete_warnings_mention_receipts_only_when_present(client):
+    eid = _expense_id(client)
+    assert b"attached receipt" not in client.get("/expenses").data
+    _upload(client, eid, "shoes.jpg", JPEG)
+    _upload(client, eid, "inv.pdf", PDF)
+    assert b"permanently delete its 2 attached receipts" in client.get("/expenses").data
+
+    conn = db.connect(client.application.config["DB_PATH"])
+    db.add_imported(conn, [("2026-11-06", "STRIPE FEE", 5.0)], "card-import", 1)
+    db.record_import(conn, 1, "x.csv", "2026-11-06 10:00")
+    conn.commit()
+    assert b"also permanently delete the" not in client.get("/import").data
+    imp_id = conn.execute("SELECT id FROM expenses WHERE source='card-import'").fetchone()[0]
+    _upload(client, imp_id, "fee.pdf", PDF)
+    assert b"permanently delete the 1 receipt attached" in client.get("/import").data
+
+
+def test_import_page_warns_when_pdf_addon_missing(client, monkeypatch):
+    from pilates_tool import pdf_import
+    monkeypatch.setattr(pdf_import, "available", lambda: False)
+    assert b"PDF statements can't be imported" in client.get("/import").data
+    monkeypatch.setattr(pdf_import, "available", lambda: True)
+    assert b"PDF statements can't be imported" not in client.get("/import").data
+
+
+def test_add_expense_with_receipts_attached(client):
+    import io
+    r = client.post("/add", data={
+        "date": "2026-11-05", "description": "Reformer springs", "amount": "42", "category": "Equipment",
+        "files": [(io.BytesIO(JPEG), "springs.jpg"), (io.BytesIO(PDF), "invoice.pdf")]},
+        content_type="multipart/form-data", follow_redirects=True)
+    assert b"Expense added with 2 receipts." in r.data
+    assert b"Receipts (2)" in r.data
+
+
+def test_add_expense_without_receipt_still_works(client):
+    r = client.post("/add", data={"date": "2026-11-05", "description": "Tape", "amount": "3"},
+                    content_type="multipart/form-data", follow_redirects=True)
+    assert b"Expense added." in r.data and b"Add receipt" in r.data
+
+
+def test_add_expense_keeps_expense_when_receipt_is_bad(client):
+    import io
+    r = client.post("/add", data={"date": "2026-11-05", "description": "Tape", "amount": "3",
+                                  "files": (io.BytesIO(b"not a photo"), "notes.txt")},
+                    content_type="multipart/form-data", follow_redirects=True)
+    assert b"isn&#39;t a photo or PDF" in r.data and b"Tape" in r.data
+    assert b"Drag a photo or PDF here" in r.data  # sent to the receipts page to retry
+
+
+def test_excluded_page_separates_revenue_from_non_business(client):
+    db_path = client.application.config["DB_PATH"]
+    conn = db.connect(db_path)
+    db.add_expense(conn, "2026-11-01", "CLIENT DEPOSIT", 100)
+    db.add_expense(conn, "2026-11-02", "OWN TRANSFER", 50)
+    db.set_kind(conn, 1, "revenue")
+    db.set_kind(conn, 2, "personal")
+    conn.commit()
+
+    def sections():
+        html = client.get("/excluded").data.decode()
+        marker = "left out of all expense and revenue summaries</span>"  # heading of the non-business section
+        rev, other = html.split(marker)
+        return rev, other
+    rev, other = sections()
+    assert "CLIENT DEPOSIT" in rev and "OWN TRANSFER" not in rev
+    assert "OWN TRANSFER" in other and "CLIENT DEPOSIT" not in other
+    assert "Line items that you&#39;ve labeled" in client.get("/excluded").data.decode() or \
+        "Line items that you've labeled" in client.get("/excluded").data.decode()
+    assert b"excluded from the Expense Tracker's expense and revenue summaries" in client.get("/excluded").data
+
+    client.post("/expenses/1/relabel", data={"kind": "personal"})  # change the label: it must move sections
+    rev, other = sections()
+    assert "CLIENT DEPOSIT" not in rev and "CLIENT DEPOSIT" in other

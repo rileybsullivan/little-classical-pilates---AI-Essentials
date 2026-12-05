@@ -15,9 +15,9 @@ Brainstormed ideas for the Pilates Small Business Tool, ordered by how much they
 
 ## Strong enhancements to existing features
 
-- **Duplicate and anomaly flags.** Highlight possible double charges, unusually large amounts and new vendors.
+- **Duplicate and anomaly flags.** Highlight possible double charges, unusually large amounts, and new vendors.
 - **Year-over-year and month-over-month charts.** Trends by category and a "biggest changes" summary.
-- **Search, tags and bulk edit.** Free-text search, multi-select recategorizing, tags like "needs review" or "Reimbursable".
+- **Search, tags, and bulk edit.** Free-text search, multi-select recategorizing, tags like "needs review" or "Reimbursable".
 - **Mileage and home-office tracking.** Simple mileage log and a home-office or studio-use calculator.
 - **Multiple card or bank CSV formats.** Auto-detect column layout.
 - **Manual-entry shortcuts.** Cash expenses, templates for repeat purchases, quick-add on the dashboard.
@@ -27,11 +27,11 @@ Brainstormed ideas for the Pilates Small Business Tool, ordered by how much they
 ## New areas the tool doesn't cover yet
 
 - **Client and package tracking.** Sessions purchased and used, expiry dates, renewal reminders (possibly pulled from Acuity).
-- **Class and session profitability.** Revenue per class type, time slot and instructor versus studio costs.
-- **Pricing calculator.** Suggest per-session or package prices from rent, equipment, desired income and expected sessions.
-- **Equipment and depreciation tracker.** Reformers, towers, mats, with purchase date, cost, depreciation and replacement reminders.
-- **Insurance, certification and license reminders.** Renewal dates and CEUs for certifications, NACAMS and the registered agent.
-- **Invoicing for private and corporate clients.** Simple invoices with payment status for workshops, corporate wellness and rentals.
+- **Class and session profitability.** Revenue per class type, time slot, and instructor versus studio costs.
+- **Pricing calculator.** Suggest per-session or package prices from rent, equipment, desired income, and expected sessions.
+- **Equipment and depreciation tracker.** Reformers, towers, mats, with purchase date, cost, depreciation, and replacement reminders.
+- **Insurance, certification, and license reminders.** Renewal dates and CEUs for certifications, NACAMS, and the registered agent.
+- **Invoicing for private and corporate clients.** Simple invoices with payment status for workshops, corporate wellness, and rentals.
 - **Contractor and 1099 tracker.** Year-to-date totals per person, with a flag at the $600 threshold.
 - **Sales tax tracking**, if her state or services require it.
 - **Goal tracker.** Revenue and client targets with progress bars.
@@ -42,5 +42,5 @@ Brainstormed ideas for the Pilates Small Business Tool, ordered by how much they
 - **Weekly digest email or notification.** Uncategorized count and weekly spend.
 - **Mobile-friendly or installable (PWA) view.** Categorize charges from her phone.
 - **Accountant share mode.** Read-only link or exported package.
-- **Dark mode, onboarding tour and tooltips.**
+- **Dark mode, onboarding tour, and tooltips.**
 - **Reconcile against bank statements.** Confirm card statement balances match imported totals.

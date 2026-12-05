@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 {% block content %}
 <div class="card">
-  <h2>Add an expense</h2>
-  <form method="post" class="stack">
+  <h2>Manually add an individual expense</h2>
+  <form method="post" enctype="multipart/form-data" class="stack">
     <label>Date <input type="date" name="date" value="{{ today }}" required></label>
     <label>Description <input type="text" name="description" placeholder="e.g. Reformer springs" required></label>
     <label>Amount ($) <input type="text" name="amount" inputmode="decimal" placeholder="0.00" required></label>
@@ -14,7 +14,41 @@
     </label>
     <label>Or a new category <input type="text" name="new_category"></label>
     <label>Notes <input type="text" name="notes"></label>
+    <div class="dropzone" id="dropzone">
+      <p><strong>Receipts (optional)</strong></p>
+      <p class="muted small">Drag photos or PDFs here, or</p>
+      <label class="button" for="file-input">Choose files</label>
+      <input type="file" name="files" id="file-input" multiple class="visually-hidden"
+             accept="image/*,application/pdf,.heic,.pdf">
+      <ul class="picked muted small" id="picked"></ul>
+      <p class="muted small">JPEG, PNG, WebP, GIF, HEIC, or PDF, up to 20 MB each. You can add more later from All expenses.</p>
+    </div>
     <div class="actions"><button type="submit">Add expense</button></div>
   </form>
 </div>
+<script>
+(function () {
+  var zone = document.getElementById('dropzone'), input = document.getElementById('file-input');
+  var picked = document.getElementById('picked');
+  function show() {
+    picked.innerHTML = '';
+    for (var i = 0; i < input.files.length; i++) {
+      var li = document.createElement('li');
+      li.textContent = input.files[i].name;
+      picked.appendChild(li);
+    }
+  }
+  input.addEventListener('change', show);
+  ['dragenter', 'dragover'].forEach(function (t) {
+    zone.addEventListener(t, function (e) { e.preventDefault(); zone.classList.add('over'); });
+  });
+  ['dragleave', 'drop'].forEach(function (t) {
+    zone.addEventListener(t, function (e) { e.preventDefault(); zone.classList.remove('over'); });
+  });
+  zone.addEventListener('drop', function (e) { input.files = e.dataTransfer.files; show(); });
+  // A file dropped outside the box would make the browser navigate away from the form.
+  window.addEventListener('dragover', function (e) { e.preventDefault(); });
+  window.addEventListener('drop', function (e) { e.preventDefault(); });
+})();
+</script>
 {% endblock %}
