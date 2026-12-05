@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card">
+  <h2>Restore {{ name }}?</h2>
+  <p>This replaces everything in the app. Here is what is in the file compared with what you have now:</p>
+  <table>
+    <tr><th></th><th>This backup</th><th>Right now</th></tr>
+    <tr><td>Expenses</td><td>{{ info.expenses }}</td><td>{{ current.expenses }}</td></tr>
+    <tr><td>Date range</td><td>{{ info.first or '—' }} to {{ info.last or '—' }}</td><td>{{ current.first or '—' }} to {{ current.last or '—' }}</td></tr>
+    <tr><td>Receipts</td><td>{{ info.receipts }}</td><td>{{ current.receipts }}</td></tr>
+  </table>
+  {% if info.expenses < current.expenses %}
+  <div class="flash">This backup has fewer expenses than you have now. Anything added since it was made will be missing afterward.</div>
+  {% endif %}
+  <p class="muted small">Your current data is saved first, so you can undo this from the Backup page.</p>
+  <form method="post" action="{{ url_for('restore_confirm') }}">
+    <input type="hidden" name="upload" value="{{ upload }}">
+    <input type="hidden" name="folder" value="{{ folder }}">
+    <input type="hidden" name="name" value="{{ name if not upload else '' }}">
+    <div class="actions">
+      <button type="submit">Yes, restore this backup</button>
+      <a href="{{ url_for('backup_page') }}">Cancel</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

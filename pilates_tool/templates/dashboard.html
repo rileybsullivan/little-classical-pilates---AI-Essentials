@@ -1,7 +1,8 @@
 {% extends "base.html" %}
 {% block content %}
 <form method="get" class="inline">
-  <label>Month
+  <input type="hidden" name="year" value="{{ year }}">
+  <label class="label-left">Month
     <select name="month" onchange="this.form.submit()">
       {% for m in months %}<option value="{{ m }}" {{ 'selected' if m == month }}>{{ m }}</option>{% endfor %}
     </select>
@@ -13,17 +14,12 @@
     <div class="total">{{ revenue|spent }}</div>
   </div>
   <div class="card big">
-    <div class="muted">Total spent in {{ month }}</div>
+    <div class="muted">Expenses in {{ month }}</div>
     <div class="total">{{ total|money }}</div>
   </div>
   <div class="card big">
-    <div class="muted">Net income in {{ month }}</div>
+    <div class="muted">Profit in {{ month }}</div>
     <div class="total {{ 'neg' if net < 0 }}">{{ net|spent }}</div>
-    <a class="small" href="{{ url_for('profit', year=month[:4]) }}">See profit &amp; loss &rarr;</a>
-  </div>
-  <div class="card big">
-    <div class="muted">Year to date ({{ month[:4] }}, through {{ month }})</div>
-    <div class="total">{{ ytd|money }}</div>
   </div>
 </div>
 {% if excluded %}
@@ -31,7 +27,7 @@
   <a href="{{ url_for('expenses', category='__ignored__', month=month) }}">View</a></p>
 {% endif %}
 <div class="card">
-  <h2>By category</h2>
+  <h2>By category, {{ month }}</h2>
   {% if rows %}
   {% for r in rows %}
   <a class="bar-row" href="{{ url_for('expenses', month=month, category='__none__' if r.category == 'Uncategorized' else r.category) }}">
@@ -42,6 +38,44 @@
   {% endfor %}
   {% else %}
   <p class="muted">No expenses this month yet. <a href="{{ url_for('import_csv') }}">Import charges</a> or <a href="{{ url_for('add') }}">add one</a>.</p>
+  {% endif %}
+</div>
+
+<form method="get" class="inline" style="margin-top: 24px">
+  <input type="hidden" name="month" value="{{ month }}">
+  <label class="label-left">Year
+    <select name="year" onchange="this.form.submit()">
+      {% for y in years %}<option value="{{ y }}" {{ 'selected' if y == year }}>{{ y }}</option>{% endfor %}
+    </select>
+  </label>
+</form>
+<div class="totals">
+  <div class="card big">
+    <div class="muted">Revenue, {{ year }} year to date</div>
+    <div class="total">{{ year_pl.revenue|spent }}</div>
+  </div>
+  <div class="card big">
+    <div class="muted">Expenses, {{ year }} year to date</div>
+    <div class="total">{{ year_pl.expenses|money }}</div>
+  </div>
+  <div class="card big">
+    <div class="muted">Profit, {{ year }} year to date</div>
+    <div class="total {{ 'neg' if year_pl.net < 0 }}">{{ year_pl.net|spent }}</div>
+    <a class="small" href="{{ url_for('profit', year=year) }}">See profit &amp; loss &rarr;</a>
+  </div>
+</div>
+<div class="card">
+  <h2>By category, {{ year }}</h2>
+  {% if year_pl.by_category %}
+  {% for name, amount in year_pl.by_category %}
+  <a class="bar-row" href="{{ url_for('expenses', year=year, category='__none__' if name == 'Uncategorized' else name) }}">
+    <span class="bar-label">{{ name }}</span>
+    <span class="bar"><span style="width: {{ ((amount if amount > 0 else 0) / year_biggest * 100)|round }}%"></span></span>
+    <span class="bar-amount">{{ amount|money }}</span>
+  </a>
+  {% endfor %}
+  {% else %}
+  <p class="muted">No expenses in {{ year }} yet.</p>
   {% endif %}
 </div>
 {% endblock %}

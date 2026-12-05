@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card">
+  <h2>Back up your data</h2>
+  <p>Everything (expenses, categories, and receipts) lives in one file, <code>expenses.db</code>. A dated copy is saved
+    automatically the first time you open the app each day, and you can save one right now.</p>
+  <div class="actions">
+    <form method="post" action="{{ url_for('backup_run') }}"><button type="submit">Back up now</button></form>
+    <a href="{{ url_for('backup_download') }}">Download a copy</a>
+  </div>
+  <p class="muted small">The newest {{ keep }} backups are kept in each folder; older ones are removed.</p>
+</div>
+
+<div class="card">
+  <h2>Where copies are saved</h2>
+  <form method="post" action="{{ url_for('backup_folders') }}">
+    <label>One folder per line
+      <textarea name="folders" rows="3" style="width:100%">{% for f, _ in folders %}{{ f }}
+{% endfor %}</textarea>
+    </label>
+    <div class="actions"><button type="submit">Save folders</button></div>
+  </form>
+</div>
+
+<div class="card">
+  <h2>Restore from a backup</h2>
+  <p class="muted small">Restoring replaces everything in the app with the copy you pick. You'll see a summary and confirm
+    first, and your current data is saved automatically so you can undo it.</p>
+  {% for f, files in folders %}
+  <h3>{{ f }}</h3>
+  {% if files %}
+  <table>
+    {% for file in files %}
+    <tr>
+      <td>{{ file.name }}{% if file.name.startswith('expenses-before-restore') %} <span class="muted small">(saved before a restore)</span>{% endif %}</td>
+      <td>
+        <form method="post" action="{{ url_for('restore_preview') }}" class="inline">
+          <input type="hidden" name="folder" value="{{ f }}">
+          <input type="hidden" name="name" value="{{ file.name }}">
+          <button type="submit" class="link">Restore</button>
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% else %}<p class="small muted">No backups here yet.</p>{% endif %}
+  {% endfor %}
+  <h3>Or choose a file</h3>
+  <form method="post" action="{{ url_for('restore_preview') }}" enctype="multipart/form-data">
+    <input type="file" name="file" accept=".db" required>
+    <div class="actions"><button type="submit">Check this file</button></div>
+  </form>
+</div>
+{% endblock %}

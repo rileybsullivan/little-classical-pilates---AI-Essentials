@@ -4,7 +4,10 @@ body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: re
 header { background: #fff; border-bottom: 1px solid #e4e0d6; padding: 14px 24px; display: flex; flex-wrap: wrap; align-items: center; gap: 24px; }
 h1 { font-size: 20px; margin: 0; text-align: center; color: var(--accent-dark); }
 h2 { margin-top: 0; font-size: 18px; }
-nav a { margin-right: 18px; color: var(--ink); text-decoration: none; font-weight: 500; }
+nav { flex: 1; min-width: 280px; }
+.nav-row { text-align: center; }
+.nav-row + .nav-row { margin-top: 8px; }
+nav a { margin: 0 9px; color: var(--ink); text-decoration: none; font-weight: 500; }
 nav a:hover { color: var(--accent-dark); }
 .badge { background: #d9534f; color: #fff; border-radius: 10px; padding: 1px 8px; font-size: 12px; }
 .reminder { background: var(--warn); color: var(--warn-ink); padding: 10px 24px; border-bottom: 1px solid #f0dca0; }
@@ -81,3 +84,6 @@ tr.total-row td { border-top: 2px solid #ccc; font-weight: 600; }
 .clip { text-decoration: none; white-space: nowrap; font-size: 13px; color: var(--muted); }
 .clip.has { color: var(--accent-dark); font-weight: 600; }
 .group-actions { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+
+.label-left { display: flex; align-items: center; gap: 10px; font-size: 18px; font-weight: 700; }
+.label-left select { width: auto; margin-top: 0; font-size: 14px; font-weight: 400; }

@@ -1,16 +1,24 @@
+import re
+import sqlite3
+import tempfile
+import uuid
 from datetime import date, datetime
+from pathlib import Path
 from urllib.parse import urlsplit
 
 from flask import Flask, Response, abort, flash, g, redirect, render_template, request, url_for
 from jinja2 import pass_context
 
-from . import csv_import, db, pdf_import, tax_export
+from . import backup, csv_import, db, pdf_import, tax_export
 
 
 def create_app(db_path=None) -> Flask:
     app = Flask(__name__)
     app.config["SECRET_KEY"] = "local-only-app"
     app.config["DB_PATH"] = db_path
+    app.config["AUTO_BACKUP"] = False  # turned on by __main__ so tests never write to her folders
+    auto_state = {"day": None}
+    restore_dir = Path(tempfile.gettempdir()) / "pilates_tool_restore"  # uploaded files awaiting confirmation
 
     def conn():
         if "conn" not in g:
@@ -22,6 +30,18 @@ def create_app(db_path=None) -> Flask:
         c = g.pop("conn", None)
         if c is not None:
             c.close()
+
+    @app.before_request
+    def auto_backup():
+        # At most one automatic backup per day: the first page opened each day saves a dated copy.
+        today = date.today().isoformat()
+        if not app.config["AUTO_BACKUP"] or auto_state["day"] == today or request.endpoint == "static":
+            return
+        auto_state["day"] = today
+        failed = [f for f, _, err in backup.run_backup(app.config["DB_PATH"], backup.get_folders(conn()),
+                                                       only_if_missing_today=True) if err]
+        if failed:
+            flash("Automatic backup could not save to: " + ", ".join(failed) + ". Check the Backup page.")
 
     @app.context_processor
     def inject():
@@ -59,20 +79,22 @@ def create_app(db_path=None) -> Flask:
         total = sum(r["total"] for r in rows)
         biggest = max((r["total"] for r in rows), default=0) or 1
         months = [r[0] for r in conn().execute(
-            "SELECT DISTINCT substr(date, 1, 7) FROM expenses WHERE kind IS NULL ORDER BY 1 DESC")]
+            "SELECT DISTINCT substr(date, 1, 7) FROM expenses "
+            "WHERE kind IS NULL OR kind = 'revenue' ORDER BY 1 DESC")]
         if month not in months:
             months.insert(0, month)
-        # Year to date: January 1 of the selected month's year through the end of that month.
-        ytd = conn().execute(
-            "SELECT COALESCE(SUM(amount), 0) FROM expenses "
-            "WHERE kind IS NULL AND substr(date, 1, 4) = ? AND substr(date, 1, 7) <= ?",
-            (month[:4], month)).fetchone()[0]
+        # Years with data, plus the current year, so a new year appears on its own when it begins.
+        this_year = date.today().strftime("%Y")
+        year = request.args.get("year") or this_year
+        years = sorted(set(db.profit_loss_years(conn())) | {this_year, year}, reverse=True)
+        year_pl = db.profit_loss(conn(), year)
         excluded = conn().execute(
             "SELECT COUNT(*) FROM expenses WHERE substr(date, 1, 7) = ? AND kind = 'personal'",
             (month,)).fetchone()[0]
         revenue = db.revenue_total(conn(), month)
-        return render_template("dashboard.html", month=month, months=months,
-                               rows=rows, total=total, biggest=biggest, excluded=excluded, ytd=ytd,
+        return render_template("dashboard.html", month=month, months=months, year=year, years=years,
+                               year_pl=year_pl, year_biggest=max((a for _, a in year_pl["by_category"]), default=0) or 1,
+                               rows=rows, total=total, biggest=biggest, excluded=excluded,
                                revenue=revenue, net=revenue - total)
 
     @app.route("/categorize")
@@ -190,6 +212,10 @@ def create_app(db_path=None) -> Flask:
         if month:
             sql += " AND substr(date, 1, 7) = ?"
             params.append(month)
+        year = request.args.get("year", "")
+        if year:  # linked from the overview's annual breakdown
+            sql += " AND substr(date, 1, 4) = ?"
+            params.append(year)
         rows = c.execute(sql + " ORDER BY date DESC, id DESC", params).fetchall()
         months = [r[0] for r in c.execute(
             "SELECT DISTINCT substr(date, 1, 7) FROM expenses ORDER BY 1 DESC")]
@@ -445,5 +471,85 @@ def create_app(db_path=None) -> Flask:
         c.commit()
         flash("Saved tax lines.")
         return redirect(url_for("tax", year=request.form.get("year") or None))
+
+    @app.route("/backup")
+    def backup_page():
+        return render_template("backup.html", keep=backup.KEEP,
+                               folders=[(f, backup.list_restorable(f)) for f in backup.get_folders(conn())])
+
+    def restore_source():
+        """The file chosen on the form: a saved copy in one of her backup folders, or an earlier upload."""
+        token = request.form.get("upload", "")
+        if token:
+            if not re.fullmatch(r"[0-9a-f]{32}", token):
+                abort(400)
+            return restore_dir / f"{token}.db"
+        folder, name = request.form.get("folder", ""), request.form.get("name", "")
+        if folder not in backup.get_folders(conn()) or not (backup.NAME_RE.match(name) or backup.SAFETY_RE.match(name)):
+            abort(400)
+        return Path(folder) / name
+
+    @app.post("/backup/restore")
+    def restore_preview():
+        upload = request.files.get("file")
+        token = ""
+        if upload and upload.filename:
+            token = uuid.uuid4().hex
+            restore_dir.mkdir(exist_ok=True)
+            upload.save(restore_dir / f"{token}.db")
+            source = restore_dir / f"{token}.db"
+        else:
+            source = restore_source()
+        try:
+            info = backup.inspect(source)
+        except (ValueError, OSError) as e:
+            if token:
+                source.unlink(missing_ok=True)
+            flash(str(e))
+            return redirect(url_for("backup_page"))
+        conn()  # makes sure the live database file exists before it's summarised
+        current = backup.inspect(app.config["DB_PATH"] or db.DB_PATH)
+        return render_template("restore.html", info=info, current=current, upload=token,
+                               folder=request.form.get("folder", ""), name=request.form.get("name") or "the file you chose")
+
+    @app.post("/backup/restore/confirm")
+    def restore_confirm():
+        source = restore_source()
+        folders = backup.get_folders(conn())
+        conn().close()  # let go of the database file before it's replaced
+        g.pop("conn", None)
+        try:
+            safety = backup.restore(app.config["DB_PATH"], source, folders[0] if folders else None)
+        except (ValueError, OSError, sqlite3.Error) as e:
+            flash(f"Restore failed, and your current data was not changed: {e}")
+            return redirect(url_for("backup_page"))
+        finally:
+            if request.form.get("upload"):
+                source.unlink(missing_ok=True)
+        flash(f"Restored. Your data from just before is saved as {safety.name} in {safety.parent}, "
+              "so you can undo this from the Backup page.")
+        return redirect(url_for("backup_page"))
+
+    @app.post("/backup/run")
+    def backup_run():
+        folders = backup.get_folders(conn())
+        if not folders:
+            flash("Add a backup folder first.")
+        for folder, saved, err in backup.run_backup(app.config["DB_PATH"], folders):
+            flash(f"Saved {saved.name} to {folder}" if saved else f"Could not save to {folder}: {err}")
+        return redirect(url_for("backup_page"))
+
+    @app.post("/backup/folders")
+    def backup_folders():
+        backup.set_folders(conn(), request.form.get("folders", ""))
+        conn().commit()
+        flash("Saved backup folders.")
+        return redirect(url_for("backup_page"))
+
+    @app.route("/backup/download")
+    def backup_download():
+        data, filename = backup.download_bytes(app.config["DB_PATH"])
+        return Response(data, mimetype="application/octet-stream",
+                        headers={"Content-Disposition": f'attachment; filename="{filename}"'})
 
     return app

@@ -159,11 +159,12 @@ def test_overview_shows_year_to_date(client):
     for d, amt in (("2025-12-15", "1000"), ("2026-01-10", "100"), ("2026-02-10", "200"), ("2026-03-10", "400")):
         client.post("/add", data={"date": d, "description": "x", "amount": amt})
     client.post("/expenses/2/mark?kind=revenue")  # excluded items never count
-    page = client.get("/?month=2026-02").data
-    # Feb 2026: month = 200; YTD = Jan(excluded) + Feb = 200; Dec 2025 and Mar 2026 are outside
-    assert b"Year to date (2026, through 2026-02)" in page
-    assert page.count(b"-$200.00") >= 2
-    assert b"-$700.00" not in page and b"-$1,200.00" not in page
+    page = client.get("/?month=2026-02&year=2026").data
+    # Feb 2026 expenses = 200; 2026 YTD = Feb + Mar = 600 (Jan is revenue); Dec 2025 is another year
+    assert b"Expenses, 2026 year to date" in page and b"Profit, 2026 year to date" in page
+    assert b"$600.00" in page and b"$200.00" in page
+    assert b"$1,600.00" not in page and b"$1,000.00" not in page
+    assert b'<option value="2025"' in page and b'<option value="2026"' in page
 
 
 def test_excluded_tab_lists_filters_and_relabels(client):
@@ -668,3 +669,105 @@ def test_categorize_flow_offers_to_apply_remembered_choice(tmp_path):
     assert f"/learn/{first}" in resp.headers["Location"] and "next=/categorize" in resp.headers["Location"]
     resp = client.post(f"/categorize/{first}", data={"category": "Payment Processing Fees"})
     assert resp.headers["Location"].endswith("/categorize")
+
+
+def test_backup_makes_consistent_dated_copy_and_prunes(tmp_path):
+    from pilates_tool import backup
+    path = tmp_path / "live.db"
+    conn = db.connect(path)
+    conn.execute("INSERT INTO expenses (date, description, amount) VALUES ('2026-11-01', 'ACUITY', 20)")
+    conn.commit()
+    dest = tmp_path / "out"
+    [(folder, saved, err)] = backup.run_backup(path, [str(dest)])
+    assert err is None and backup.NAME_RE.match(saved.name)
+    assert db.connect(saved).execute("SELECT description FROM expenses").fetchone()[0] == "ACUITY"
+    assert backup.backed_up_today(dest)
+    assert backup.run_backup(path, [str(dest)], only_if_missing_today=True) == []
+    for i in range(backup.KEEP + 3):  # files beyond the limit are pruned; unrelated files are untouched
+        (dest / f"expenses-2020-01-01_{i:06d}.db").write_bytes(b"x")
+    (dest / "notes.txt").write_text("keep me")
+    backup.run_backup(path, [str(dest)])
+    assert len(backup.list_backups(dest)) == backup.KEEP and (dest / "notes.txt").exists()
+
+
+def test_backup_page_and_routes(client, tmp_path):
+    target = tmp_path / "bk"
+    assert client.post("/backup/folders", data={"folders": str(target)}).status_code == 302
+    assert client.get("/backup").status_code == 200
+    client.post("/backup/run")
+    assert len(list(target.glob("expenses-*.db"))) == 1
+    r = client.get("/backup/download")
+    assert r.data.startswith(b"SQLite format 3") and "attachment" in r.headers["Content-Disposition"]
+
+
+def test_backup_reports_unwritable_folder(tmp_path):
+    from pilates_tool import backup
+    blocker = tmp_path / "file.txt"
+    blocker.write_text("x")
+    db.connect(tmp_path / "live.db")
+    [(_, saved, err)] = backup.run_backup(tmp_path / "live.db", [str(blocker / "sub")])
+    assert saved is None and err
+
+
+def _add_expense(path, desc):
+    conn = db.connect(path)
+    conn.execute("INSERT INTO expenses (date, description, amount) VALUES ('2026-11-01', ?, 5)", (desc,))
+    conn.commit()
+    conn.close()
+
+
+def test_restore_replaces_data_and_keeps_safety_copy(tmp_path):
+    from pilates_tool import backup
+    live = tmp_path / "live.db"
+    _add_expense(live, "OLD")
+    [(_, saved, _)] = backup.run_backup(live, [str(tmp_path / "bk")])
+    _add_expense(live, "NEWER")
+    safety = backup.restore(live, saved, tmp_path / "bk")
+    rows = [r[0] for r in db.connect(live).execute("SELECT description FROM expenses")]
+    assert rows == ["OLD"]
+    assert backup.SAFETY_RE.match(safety.name)
+    assert [r[0] for r in db.connect(safety).execute("SELECT description FROM expenses ORDER BY id")] == ["OLD", "NEWER"]
+    assert safety in backup.list_restorable(tmp_path / "bk")
+
+
+def test_restore_rejects_bad_files_without_touching_data(tmp_path):
+    from pilates_tool import backup
+    import sqlite3
+    live = tmp_path / "live.db"
+    _add_expense(live, "KEEP")
+    junk = tmp_path / "junk.db"
+    junk.write_text("not a database")
+    other = tmp_path / "other.db"
+    c = sqlite3.connect(other)
+    c.execute("CREATE TABLE unrelated (x)")
+    c.commit()
+    c.close()
+    for bad in (junk, other):
+        with pytest.raises(ValueError):
+            backup.restore(live, bad)
+    assert [r[0] for r in db.connect(live).execute("SELECT description FROM expenses")] == ["KEEP"]
+
+
+def test_restore_routes_preview_confirm_and_upload(client, tmp_path):
+    from pilates_tool import backup
+    target = tmp_path / "bk"
+    client.post("/backup/folders", data={"folders": str(target)})
+    live = client.application.config["DB_PATH"]
+    _add_expense(live, "ORIGINAL")
+    client.post("/backup/run")
+    name = backup.list_backups(target)[0].name
+    _add_expense(live, "LATER")
+    form = {"folder": str(target), "name": name}
+    page = client.post("/backup/restore", data=form)
+    assert page.status_code == 200 and b"Yes, restore" in page.data
+    client.post("/backup/restore/confirm", data=form)
+    assert [r[0] for r in db.connect(live).execute("SELECT description FROM expenses")] == ["ORIGINAL"]
+    assert any(backup.SAFETY_RE.match(f.name) for f in target.iterdir())
+    # names outside her backup folders or the backup naming pattern are refused
+    assert client.post("/backup/restore", data={"folder": str(target), "name": "../live.db"}).status_code == 400
+    assert client.post("/backup/restore", data={"folder": str(tmp_path), "name": name}).status_code == 400
+    # uploading a file shows the preview, and a non-database upload is reported, not restored
+    import io
+    bad = client.post("/backup/restore", data={"file": (io.BytesIO(b"nope"), "x.db")},
+                      content_type="multipart/form-data", follow_redirects=True)
+    assert b"can" in bad.data and b"Yes, restore" not in bad.data

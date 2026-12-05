@@ -31,6 +31,8 @@ It opens in your browser at http://127.0.0.1:5000. Data is stored in `expenses.d
 
 - **Receipts** – on **All expenses**, click **📎 Add receipt** under any line to attach photos or PDFs (drag-and-drop or Choose files; JPEG, PNG, WebP, GIF, HEIC, or PDF, up to 20 MB each). They're stored inside `expenses.db`, so backing up that one file backs up the receipts too. Deleting an expense (or a whole import) deletes its receipts.
 
+- **Backup** – the first time the app is opened each day it saves a dated copy of `expenses.db` (for example `expenses-2026-12-05_093000.db`) to `Desktop\Pilates Backups`. The **Backup** page has a **Back up now** button, a **Download a copy** link, and a list of folders where copies go. The newest 30 copies are kept per folder. To restore, click **Restore** next to a copy (or choose a file) on the Backup page: it shows what's in the copy compared with what you have now, asks you to confirm, and first saves your current data as `expenses-before-restore-...db` so you can undo it.
+
 ## Tests
 
 ```bash
