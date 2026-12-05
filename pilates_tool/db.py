@@ -252,6 +252,38 @@ def suggest_category(conn: sqlite3.Connection, description: str,
     return None
 
 
+def similar_charges(conn: sqlite3.Connection, expense_id: int, category: str) -> list[sqlite3.Row]:
+    """Other business charges from the same vendor that don't have `category` yet (newest first).
+
+    Each row is a charge that is either uncategorized or filed under a different category.
+    """
+    row = conn.execute("SELECT description FROM expenses WHERE id=?", (expense_id,)).fetchone()
+    key = merchant_key(row["description"]) if row else ""
+    if not key:
+        return []
+    rows = conn.execute(
+        "SELECT * FROM expenses WHERE id != ? AND kind IS NULL AND (category IS NULL OR category != ?) "
+        "ORDER BY date DESC, id DESC", (expense_id, category)).fetchall()
+    return [r for r in rows if merchant_key(r["description"]) == key]
+
+
+def apply_category(conn: sqlite3.Connection, ids: list[int], category: str) -> int:
+    """Set one category on several business charges. Returns how many were changed."""
+    add_category(conn, category)
+    changed = 0
+    for i in ids:
+        changed += conn.execute("UPDATE expenses SET category=? WHERE id=? AND kind IS NULL",
+                                (category, i)).rowcount
+    return changed
+
+
+def remember_vendor(conn: sqlite3.Connection, description: str, category: str) -> None:
+    """Suggest `category` for this vendor on future charges and imports."""
+    key = merchant_key(description)
+    if key:
+        conn.execute("INSERT OR REPLACE INTO rules VALUES (?, ?)", (key, category))
+
+
 def grouped_suggestions(conn: sqlite3.Connection) -> tuple[dict[str, list], list]:
     """Group uncategorized expenses by suggested category. Returns (groups, no_suggestion)."""
     history = _history(conn)

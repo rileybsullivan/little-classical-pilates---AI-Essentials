@@ -591,3 +591,80 @@ def test_excluded_page_separates_revenue_from_non_business(client):
     client.post("/expenses/1/relabel", data={"kind": "personal"})  # change the label: it must move sections
     rev, other = sections()
     assert "CLIENT DEPOSIT" not in rev and "CLIENT DEPOSIT" in other
+
+
+def _seed_stripe(tmp_path, n=14):
+    conn = db.connect(tmp_path / "learn.db")
+    for i in range(n):
+        db.add_expense(conn, f"2026-{(i % 12) + 1:02d}-05", f"STRIPE FEE {i}", 3.0 + i, source="card-import")
+    db.add_expense(conn, "2026-02-01", "Stripe Fee adjustment", 2.0, category="Other")
+    db.add_expense(conn, "2026-02-02", "ACUITY SCHEDULING", 20.0, source="card-import")
+    conn.commit()
+    conn.close()
+    return tmp_path / "learn.db"
+
+
+def test_similar_charges_finds_same_vendor_only(tmp_path):
+    conn = db.connect(_seed_stripe(tmp_path))
+    first = conn.execute("SELECT id FROM expenses WHERE description='STRIPE FEE 0'").fetchone()[0]
+    similar = db.similar_charges(conn, first, "Payment Processing Fees")
+    assert len(similar) == 14  # 13 uncategorized + the one filed under Other
+    assert all("stripe" in r["description"].lower() for r in similar)
+    db.apply_category(conn, [r["id"] for r in similar], "Payment Processing Fees")
+    assert db.similar_charges(conn, first, "Payment Processing Fees") == []
+
+
+def test_similar_charges_skip_revenue_and_other_categories_match(tmp_path):
+    conn = db.connect(_seed_stripe(tmp_path, n=3))
+    ids = [r[0] for r in conn.execute("SELECT id FROM expenses WHERE description GLOB 'STRIPE FEE*' ORDER BY id")]
+    db.set_kind(conn, ids[1], "revenue")
+    assert [r["id"] for r in db.similar_charges(conn, ids[0], "Insurance") if r["id"] in ids] == [ids[2]]
+
+
+def test_changing_category_offers_then_applies_to_past_charges(tmp_path):
+    path = _seed_stripe(tmp_path)
+    app = create_app(path)
+    app.config["TESTING"] = True
+    client = app.test_client()
+    conn = db.connect(path)
+    first = conn.execute("SELECT id FROM expenses WHERE description='STRIPE FEE 0'").fetchone()[0]
+    other = conn.execute("SELECT id FROM expenses WHERE category='Other'").fetchone()[0]
+
+    resp = client.post(f"/expenses/{first}/category", data={"category": "Payment Processing Fees"},
+                       headers={"Referer": "http://localhost/expenses?month=2026-02"})
+    assert resp.status_code == 302 and f"/learn/{first}" in resp.headers["Location"]
+    page = client.get(resp.headers["Location"]).data.decode()
+    assert "STRIPE FEE 5" in page and "Stripe Fee adjustment" in page
+    assert "ACUITY" not in page
+
+    # Only uncategorized charges are ticked by default; the one filed under Other is not.
+    ids = [r[0] for r in conn.execute(
+        "SELECT id FROM expenses WHERE description LIKE 'STRIPE FEE%' AND category IS NULL")]
+    client.post(f"/learn/{first}", data={"category": "Payment Processing Fees", "ids": [str(i) for i in ids] + [str(other)],
+                                          "remember": "1", "next": "/expenses"})
+    cats = [r[0] for r in conn.execute("SELECT DISTINCT category FROM expenses WHERE description LIKE 'STRIPE%'")]
+    assert cats == ["Payment Processing Fees"]
+    # A forged id for another vendor is ignored.
+    acuity = conn.execute("SELECT id FROM expenses WHERE description='ACUITY SCHEDULING'").fetchone()[0]
+    client.post(f"/learn/{first}", data={"category": "Insurance", "ids": [str(acuity)]})
+    assert conn.execute("SELECT category FROM expenses WHERE id=?", (acuity,)).fetchone()[0] is None
+    assert conn.execute("SELECT category FROM rules WHERE keyword='stripe fee'").fetchone()[0] == "Payment Processing Fees"
+
+
+def test_learn_page_without_similar_charges_goes_straight_back(client):
+    client.post("/add", data={"date": "2026-11-01", "description": "SOLO VENDOR", "amount": "5", "category": "Other"})
+    resp = client.post("/expenses/1/category", data={"category": "Supplies"})
+    assert "/learn/" not in resp.headers["Location"]
+    assert client.get("/learn/1?category=Supplies&next=//evil.example").headers["Location"] == "/expenses"
+
+
+def test_categorize_flow_offers_to_apply_remembered_choice(tmp_path):
+    path = _seed_stripe(tmp_path, n=3)
+    app = create_app(path)
+    app.config["TESTING"] = True
+    client = app.test_client()
+    first = db.connect(path).execute("SELECT id FROM expenses WHERE description='STRIPE FEE 0'").fetchone()[0]
+    resp = client.post(f"/categorize/{first}", data={"category": "Payment Processing Fees", "remember": "1"})
+    assert f"/learn/{first}" in resp.headers["Location"] and "next=/categorize" in resp.headers["Location"]
+    resp = client.post(f"/categorize/{first}", data={"category": "Payment Processing Fees"})
+    assert resp.headers["Location"].endswith("/categorize")

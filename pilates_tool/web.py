@@ -1,4 +1,5 @@
 from datetime import date, datetime
+from urllib.parse import urlsplit
 
 from flask import Flask, Response, abort, flash, g, redirect, render_template, request, url_for
 from jinja2 import pass_context
@@ -100,11 +101,41 @@ def create_app(db_path=None) -> Flask:
         c.execute("UPDATE expenses SET category=? WHERE id=?", (category, expense_id))
         if request.form.get("remember"):
             desc = c.execute("SELECT description FROM expenses WHERE id=?", (expense_id,)).fetchone()[0]
-            key = db.merchant_key(desc)
-            if key:
-                c.execute("INSERT OR REPLACE INTO rules VALUES (?, ?)", (key, category))
+            db.remember_vendor(c, desc, category)
         c.commit()
+        if request.form.get("remember") and db.similar_charges(c, expense_id, category):
+            return redirect(url_for("learn", expense_id=expense_id, category=category, next=url_for("categorize")))
         return redirect(url_for("categorize"))
+
+    def safe_next(default):
+        target = request.values.get("next", "")
+        return target if target.startswith("/") and not target.startswith("//") else default
+
+    @app.route("/learn/<int:expense_id>", methods=["GET", "POST"])
+    def learn(expense_id):
+        """Offer to apply a category she just chose to the same vendor's other charges."""
+        c = conn()
+        exp = c.execute("SELECT * FROM expenses WHERE id=?", (expense_id,)).fetchone()
+        category = request.values.get("category", "").strip()
+        nxt = safe_next(url_for("expenses"))
+        if exp is None or not category:
+            return redirect(nxt)
+        if request.method == "POST":
+            ids = [int(i) for i in request.form.getlist("ids")]
+            # Only change charges that really are this vendor's, whatever the form says.
+            allowed = {r["id"] for r in db.similar_charges(c, expense_id, category)}
+            changed = db.apply_category(c, [i for i in ids if i in allowed], category)
+            if request.form.get("remember"):
+                db.remember_vendor(c, exp["description"], category)
+            c.commit()
+            if changed:
+                flash(f"Categorized {changed} more charge{'' if changed == 1 else 's'} as {category}.")
+            return redirect(nxt)
+        similar = db.similar_charges(c, expense_id, category)
+        if not similar:
+            return redirect(nxt)
+        return render_template("learn.html", exp=exp, category=category, similar=similar,
+                               vendor=db.merchant_key(exp["description"]).title(), next=nxt)
 
     @app.route("/review")
     def review():
@@ -216,7 +247,12 @@ def create_app(db_path=None) -> Flask:
         category = request.form.get("category") or None
         conn().execute("UPDATE expenses SET category=? WHERE id=?", (category, expense_id))
         conn().commit()
-        return redirect(request.referrer or url_for("expenses"))
+        back = request.referrer or url_for("expenses")
+        if category and db.similar_charges(conn(), expense_id, category):
+            ref = urlsplit(back)  # keep only the local path and filters, so the learn page can safely link back
+            local = ref.path + (f"?{ref.query}" if ref.query else "")
+            return redirect(url_for("learn", expense_id=expense_id, category=category, next=local))
+        return redirect(back)
 
     @app.post("/expenses/<int:expense_id>/delete")
     def delete_expense(expense_id):
