@@ -50,7 +50,7 @@
           <button type="submit" class="mini" formaction="{{ url_for('mark_expense', expense_id=r.id, kind='revenue') }}">Revenue</button>
           <button type="submit" class="mini" formaction="{{ url_for('mark_expense', expense_id=r.id, kind='personal') }}">Not business</button>
           <button type="submit" class="link danger" formaction="{{ url_for('delete_expense', expense_id=r.id) }}"
-                  onclick="return confirm('Delete this expense?{% if receipt_counts.get(r.id) %}\n\n⚠ This will also permanently delete its {{ receipt_counts[r.id] }} attached receipt{{ '' if receipt_counts[r.id] == 1 else 's' }}.{% endif %}')" title="Delete">Delete</button>
+                  onclick="return confirm('Delete this expense?{% if receipt_counts.get(r.id) %}\n\n⚠ This will also permanently delete its {{ receipt_counts[r.id] }} receipt{{ '' if receipt_counts[r.id] == 1 else 's' }}.{% endif %}')" title="Delete">Delete</button>
         </form>
       </td>
       {% endif %}

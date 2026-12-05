@@ -8,7 +8,7 @@
   <p class="muted">You just filed <strong>{{ exp.description }}</strong> under {{ category }}.
      The tool found {{ similar|length }} other charge{{ '' if similar|length == 1 else 's' }} from the same vendor.
      Untick any that don't belong.
-     {% if similar|length != uncat|length %}Charges you already put in a different category start unticked, so nothing you chose on purpose is overwritten.{% endif %}</p>
+     {% if similar|length != uncat|length %}Charges you already put in a different category start unticked, so the tool doesn't overwrite anything you chose on purpose.{% endif %}</p>
   <table>
     <thead><tr><th class="check-cell"><input type="checkbox" title="Select all / none" onchange="toggleAll(this)" {{ 'checked' if uncat }}></th>
       <th>Date</th><th>Description</th><th class="num">Amount</th><th>Now</th></tr></thead>

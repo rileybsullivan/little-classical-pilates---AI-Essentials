@@ -103,7 +103,7 @@ def inspect(path: Path | str) -> dict:
     try:
         conn = sqlite3.connect(f"file:{Path(path).as_posix()}?mode=ro", uri=True)
     except sqlite3.Error as e:
-        raise ValueError(f"That file can't be opened: {e}") from e
+        raise ValueError(f"The app can't open that file: {e}") from e
     try:
         if conn.execute("PRAGMA quick_check").fetchone()[0] != "ok":
             raise ValueError("That file is damaged.")

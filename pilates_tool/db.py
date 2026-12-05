@@ -1,6 +1,8 @@
+import json
 import re
 import sqlite3
 from collections import Counter
+from datetime import datetime, timedelta
 from pathlib import Path
 
 DB_PATH = Path(__file__).resolve().parent.parent / "expenses.db"
@@ -101,6 +103,14 @@ CREATE TABLE IF NOT EXISTS receipts (
     added_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_receipts_expense ON receipts(expense_id);
+-- At most one row (id = 1): the single most recent action that can be undone.
+CREATE TABLE IF NOT EXISTS undo_log (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    action TEXT NOT NULL,          -- 'import' or 'categorize'
+    label TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    payload TEXT NOT NULL          -- JSON: what to reverse
+);
 """
 
 MAX_RECEIPT_BYTES = 20 * 1024 * 1024
@@ -142,7 +152,7 @@ def add_receipt(conn: sqlite3.Connection, expense_id: int, filename: str, data: 
         raise ValueError(f"{filename} is larger than {MAX_RECEIPT_BYTES // (1024 * 1024)} MB.")
     mimetype = sniff_receipt_type(data)
     if mimetype is None:
-        raise ValueError(f"{filename} isn't a photo or PDF (JPEG, PNG, WebP, GIF, HEIC, and PDF are supported).")
+        raise ValueError(f"{filename} isn't a photo or PDF. The tool supports JPEG, PNG, WebP, GIF, HEIC, and PDF.")
     return conn.execute(
         "INSERT INTO receipts (expense_id, filename, mimetype, data, added_at) VALUES (?,?,?,?,?)",
         (expense_id, filename or "receipt", mimetype, data, added_at)).lastrowid
@@ -513,3 +523,142 @@ def profit_loss(conn: sqlite3.Connection, year: str) -> dict:
         "best": max(months, key=lambda m: m["net"]) if months else None,
         "average_net": net / len(months) if months else 0.0,
     }
+
+
+# ---- Undo (one level: the last import or categorization) -----------------------------------
+
+UNDO_EXPIRY_DAYS = 7  # a saved undo is dropped after this long, so a stale one can't linger
+
+
+def charges_phrase(n: int) -> str:
+    return f"{n} charge" + ("" if n == 1 else "s")
+
+
+def _state_text(category: str | None, kind: str | None) -> str:
+    return KINDS.get(kind, kind) if kind else (category or "Uncategorized")
+
+
+def save_undo(conn: sqlite3.Connection, action: str, label: str, payload: dict,
+              now: datetime | None = None) -> None:
+    """Remember this action as the one thing Undo can reverse (replaces any earlier one)."""
+    conn.execute("INSERT OR REPLACE INTO undo_log VALUES (1, ?, ?, ?, ?)",
+                 (action, label, (now or datetime.now()).isoformat(sep=" "), json.dumps(payload)))
+
+
+def clear_undo(conn: sqlite3.Connection) -> None:
+    conn.execute("DELETE FROM undo_log WHERE id=1")
+
+
+def get_undo(conn: sqlite3.Connection, now: datetime | None = None) -> dict | None:
+    """The saved undo, or None. An expired one is deleted here."""
+    row = conn.execute("SELECT * FROM undo_log WHERE id=1").fetchone()
+    if row is None:
+        return None
+    created = datetime.fromisoformat(row["created_at"])
+    expires = created + timedelta(days=UNDO_EXPIRY_DAYS)
+    if (now or datetime.now()) > expires:
+        clear_undo(conn)
+        conn.commit()
+        return None
+    return {"action": row["action"], "label": row["label"], "created_at": row["created_at"],
+            "expires_at": expires, "payload": json.loads(row["payload"])}
+
+
+def snapshot_states(conn: sqlite3.Connection, ids: list[int]) -> dict[int, tuple]:
+    """(category, kind) of each existing expense, taken before a categorization changes them."""
+    out = {}
+    for i in dict.fromkeys(ids):
+        r = conn.execute("SELECT category, kind FROM expenses WHERE id=?", (i,)).fetchone()
+        if r:
+            out[i] = (r["category"], r["kind"])
+    return out
+
+
+def save_categorize_undo(conn: sqlite3.Connection, label: str, before: dict[int, tuple],
+                         now: datetime | None = None) -> None:
+    """Call after the change (before commit) with the `snapshot_states` taken before it.
+
+    `label` may contain {charges}, replaced by e.g. "3 charges". Charges that didn't actually
+    change are left out; if nothing changed, the previous undo is kept.
+    """
+    after = snapshot_states(conn, list(before))
+    rows = [{"id": i, "before": list(before[i]), "after": list(after[i])}
+            for i in before if i in after and before[i] != after[i]]
+    if rows:
+        save_undo(conn, "categorize", label.replace("{charges}", charges_phrase(len(rows))),
+                  {"rows": rows}, now)
+
+
+def save_import_undo(conn: sqlite3.Connection, batch: int, name: str, now: datetime | None = None) -> None:
+    """Call right after an import has added its charges (before commit)."""
+    rows = [{"id": r["id"], "amount": r["amount"]} for r in conn.execute(
+        "SELECT id, amount FROM expenses WHERE source='card-import' AND COALESCE(batch, 0)=?", (batch,))]
+    if rows:
+        save_undo(conn, "import", f"Imported {charges_phrase(len(rows))} from {name}",
+                  {"batch": batch, "rows": rows}, now)
+
+
+def _edited_reason(conn: sqlite3.Connection, exp: sqlite3.Row, imported_amount: float) -> str | None:
+    """Why an imported charge must be kept when its import is undone (None = untouched since import)."""
+    if exp["category"] is not None or exp["kind"] is not None:
+        return "you categorized or marked it since the import"
+    if exp["notes"]:
+        return "it has notes"
+    if abs(exp["amount"]) != abs(imported_amount):
+        return "you edited the amount"
+    if conn.execute("SELECT 1 FROM receipts WHERE expense_id=?", (exp["id"],)).fetchone():
+        return "it has a receipt"
+    return None
+
+
+def _undo_rows(conn: sqlite3.Connection, undo: dict) -> tuple[list[dict], list[dict]]:
+    """Split the saved action's charges into (will be reversed, skipped because edited since)."""
+    revert, skipped = [], []
+    for item in undo["payload"]["rows"]:
+        exp = conn.execute("SELECT * FROM expenses WHERE id=?", (item["id"],)).fetchone()
+        if exp is None:  # already deleted by other means: nothing left to reverse
+            continue
+        info = {"id": exp["id"], "date": exp["date"], "description": exp["description"], "amount": exp["amount"]}
+        if undo["action"] == "import":
+            reason = _edited_reason(conn, exp, item["amount"])
+            info.update({"from": "In your expenses", "to": "Gone"})
+        else:
+            reason = None if [exp["category"], exp["kind"]] == item["after"] else "you changed it again since"
+            info.update({"from": _state_text(*item["after"]), "to": _state_text(*item["before"]),
+                         "before": item["before"]})
+        if reason:
+            info["reason"] = reason
+            skipped.append(info)
+        else:
+            revert.append(info)
+    return revert, skipped
+
+
+def undo_plan(conn: sqlite3.Connection, now: datetime | None = None) -> dict | None:
+    """What Undo would do right now: the action, the charges it will reverse, and those it will skip."""
+    undo = get_undo(conn, now)
+    if undo is None:
+        return None
+    revert, skipped = _undo_rows(conn, undo)
+    return {"action": undo["action"], "label": undo["label"], "created_at": undo["created_at"],
+            "expires_at": undo["expires_at"], "revert": revert, "skipped": skipped}
+
+
+def apply_undo(conn: sqlite3.Connection, now: datetime | None = None) -> dict | None:
+    """Reverse the saved action, skipping charges edited since. Returns {"label", "reverted", "skipped"}."""
+    undo = get_undo(conn, now)
+    if undo is None:
+        return None
+    revert, skipped = _undo_rows(conn, undo)
+    if undo["action"] == "import":
+        for r in revert:
+            conn.execute("DELETE FROM expenses WHERE id=?", (r["id"],))
+        batch = undo["payload"]["batch"]
+        if not conn.execute("SELECT 1 FROM expenses WHERE source='card-import' AND COALESCE(batch, 0)=?",
+                            (batch,)).fetchone():
+            conn.execute("DELETE FROM imports WHERE batch=?", (batch,))
+    else:
+        for r in revert:
+            conn.execute("UPDATE expenses SET category=?, kind=? WHERE id=?", (*r["before"], r["id"]))
+    clear_undo(conn)
+    return {"label": undo["label"], "reverted": len(revert), "skipped": len(skipped)}

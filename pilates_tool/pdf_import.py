@@ -128,7 +128,7 @@ def available() -> bool:
     return True
 
 
-MISSING_MESSAGE = ("PDF import needs an add-on that isn't installed on this computer. Open a terminal in the "
+MISSING_MESSAGE = ("PDF import needs an add-on that this computer doesn't have yet. Open a terminal in the "
                    "project folder, activate the virtual environment, and run: pip install -e \".[dev]\"")
 
 

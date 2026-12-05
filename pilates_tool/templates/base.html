@@ -27,7 +27,7 @@
   </header>
   {% if pending and request.endpoint != 'categorize' %}
   <div class="reminder">
-    You have <strong>{{ pending }}</strong> charge{{ '' if pending == 1 else 's' }} waiting to be categorized.
+    You have <strong>{{ pending }}</strong> charge{{ '' if pending == 1 else 's' }} that need a category.
     <a href="{{ url_for('categorize') }}">Categorize &rarr;</a>
   </div>
   {% endif %}

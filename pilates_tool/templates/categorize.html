@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block content %}
+{% include '_undo.html' %}
 {% if not exp and not groups %}
 <div class="card big center">
   <h2>All caught up 🎉</h2>
@@ -9,7 +10,7 @@
 
 <div class="card">
   <h2>Needs your help</h2>
-  <p class="muted">Charges the tool hasn't seen before and isn't sure about. Categorize them once and similar charges will be suggested next time.
+  <p class="muted">Charges the tool hasn't seen before and isn't sure about. Categorize them once and the tool will suggest categories for similar charges next time.
      Use <strong>Revenue</strong> (deposits and other income) or <strong>Not business</strong> to leave a charge out of your expense totals
      (for example, client payments or money moved into the account).</p>
 </div>
@@ -79,9 +80,9 @@
 {% if groups %}
 <div class="card">
   <h2>Suggested categories</h2>
-  <p class="muted">Charges are grouped by the category the tool thinks fits, based on how you've categorized similar charges before.
+  <p class="muted">The tool groups charges by the category it thinks fits, based on how you've categorized similar charges before.
      Untick anything that doesn't belong, change the category if needed, then approve the group.
-     Nothing is saved until you approve it.</p>
+     The tool saves nothing until you approve it.</p>
 </div>
 
 {% for category, items in groups.items() %}

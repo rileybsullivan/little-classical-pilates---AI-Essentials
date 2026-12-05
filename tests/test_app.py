@@ -335,7 +335,7 @@ def test_profit_page_and_overview_link(tmp_path):
 
 def test_profit_page_with_no_data(client):
     page = client.get("/profit").data
-    assert b"Nothing recorded" in page
+    assert b"recorded anything for" in page
 
 
 from io import BytesIO
@@ -450,7 +450,7 @@ def test_bulk_mark_selected_as_revenue_and_personal(client):
     assert b"Marked 1 charge(s) as not business" in r.data
     left = re.findall(r'name="ids" value="(\d+)"', client.get("/categorize").data.decode())
     assert [int(x) for x in left] == ids[3:]
-    assert b"Nothing was changed" in client.post("/review/mark?kind=revenue", data={}, follow_redirects=True).data
+    assert b"You didn&#39;t change anything" in client.post("/review/mark?kind=revenue", data={}, follow_redirects=True).data
 
 
 JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 50
@@ -520,10 +520,10 @@ def test_receipts_page_ignores_offsite_back_link(client):
 
 def test_delete_warnings_mention_receipts_only_when_present(client):
     eid = _expense_id(client)
-    assert b"attached receipt" not in client.get("/expenses").data
+    assert b"permanently delete its" not in client.get("/expenses").data
     _upload(client, eid, "shoes.jpg", JPEG)
     _upload(client, eid, "inv.pdf", PDF)
-    assert b"permanently delete its 2 attached receipts" in client.get("/expenses").data
+    assert b"permanently delete its 2 receipts" in client.get("/expenses").data
 
     conn = db.connect(client.application.config["DB_PATH"])
     db.add_imported(conn, [("2026-11-06", "STRIPE FEE", 5.0)], "card-import", 1)
@@ -532,15 +532,15 @@ def test_delete_warnings_mention_receipts_only_when_present(client):
     assert b"also permanently delete the" not in client.get("/import").data
     imp_id = conn.execute("SELECT id FROM expenses WHERE source='card-import'").fetchone()[0]
     _upload(client, imp_id, "fee.pdf", PDF)
-    assert b"permanently delete the 1 receipt attached" in client.get("/import").data
+    assert b"permanently delete the 1 receipt you attached" in client.get("/import").data
 
 
 def test_import_page_warns_when_pdf_addon_missing(client, monkeypatch):
     from pilates_tool import pdf_import
     monkeypatch.setattr(pdf_import, "available", lambda: False)
-    assert b"PDF statements can't be imported" in client.get("/import").data
+    assert b"This computer can't import PDF statements" in client.get("/import").data
     monkeypatch.setattr(pdf_import, "available", lambda: True)
-    assert b"PDF statements can't be imported" not in client.get("/import").data
+    assert b"This computer can't import PDF statements" not in client.get("/import").data
 
 
 def test_add_expense_with_receipts_attached(client):
@@ -579,7 +579,7 @@ def test_excluded_page_separates_revenue_from_non_business(client):
 
     def sections():
         html = client.get("/excluded").data.decode()
-        marker = "left out of all expense and revenue summaries</span>"  # heading of the non-business section
+        marker = "leaves these out of all expense and revenue summaries</span>"  # heading of the non-business section
         rev, other = html.split(marker)
         return rev, other
     rev, other = sections()
@@ -587,7 +587,7 @@ def test_excluded_page_separates_revenue_from_non_business(client):
     assert "OWN TRANSFER" in other and "CLIENT DEPOSIT" not in other
     assert "Line items that you&#39;ve labeled" in client.get("/excluded").data.decode() or \
         "Line items that you've labeled" in client.get("/excluded").data.decode()
-    assert b"excluded from the Expense Tracker's expense and revenue summaries" in client.get("/excluded").data
+    assert b"excludes non-business items from its expense and revenue summaries" in client.get("/excluded").data
 
     client.post("/expenses/1/relabel", data={"kind": "personal"})  # change the label: it must move sections
     rev, other = sections()
@@ -781,3 +781,96 @@ def test_categorize_page_puts_unsure_charges_above_suggested_ones(client):
     assert page.index("Suggested categories") < page.index("ACUITY SCHEDULING")
     old = client.get("/review")  # the old Review tab now just leads here
     assert old.status_code == 302 and old.headers["Location"].endswith("/categorize")
+
+
+# ---- Undo (last import or categorization) ----
+
+def _upload_csv(client, body, name="c.csv"):
+    from io import BytesIO
+    return client.post("/import", data={"file": (BytesIO(body), name), "purchases_are": "positive"},
+                       content_type="multipart/form-data", follow_redirects=True)
+
+
+def _confirm_undo(client):
+    page = client.get("/undo").data.decode()
+    stamp = page.split('name="stamp" value="')[1].split('"')[0]
+    return client.post("/undo", data={"stamp": stamp}, follow_redirects=True)
+
+
+def _states(client):
+    import sqlite3
+    conn = sqlite3.connect(client.application.config["DB_PATH"])
+    rows = conn.execute("SELECT id, category, kind FROM expenses ORDER BY id").fetchall()
+    conn.close()
+    return rows
+
+
+def test_undo_import_shows_preview_then_removes_charges(client):
+    _upload_csv(client, b"Date,Description,Amount\n11/01/2026,NACAMS INSURANCE,90\n11/02/2026,BALLET SUPPLY,25\n", "week1.csv")
+    assert b"Imported 2 charges from week1.csv" in client.get("/categorize").data
+    preview = client.get("/undo").data
+    assert b"The tool will remove <strong>2 charges</strong>" in preview and b"NACAMS INSURANCE" in preview
+    assert len(_states(client)) == 2  # merely looking changes nothing
+    r = _confirm_undo(client)
+    assert b"Reversed 2 charges" in r.data and b"Skipped" not in r.data
+    assert _states(client) == []
+    assert b"week1.csv" not in client.get("/import").data  # its import record is gone too
+    assert b"nothing to undo" in client.get("/undo", follow_redirects=True).data
+
+
+def test_undo_import_skips_charges_edited_since(client):
+    _upload_csv(client, b"Date,Description,Amount\n11/01/2026,NACAMS INSURANCE,90\n11/02/2026,BALLET SUPPLY,25\n")
+    client.post("/expenses/1/category", data={"category": "Insurance"})  # edited in the Expense Log
+    assert b"The tool will skip <strong>1 charge</strong>" in client.get("/undo").data
+    r = _confirm_undo(client)
+    assert b"Reversed 1 charge." in r.data and b"Skipped 1 charge that you&#39;ve edited since, so your changes to those charges remain." in r.data
+    assert _states(client) == [(1, "Insurance", None)]
+    assert b"1 of 1" in client.get("/import").data  # the import still lists what remains
+
+
+def test_undo_bulk_categorize_restores_previous_state(client):
+    _upload_csv(client, b"Date,Description,Amount\n11/01/2026,ALPHA ONE,10\n11/02/2026,BETA TWO,20\n11/03/2026,GAMMA THREE,30\n")
+    client.post("/categorize/1", data={"category": "Other"})  # a single categorize, replaced by the next action
+    client.post("/review/approve", data={"category": "Supplies", "ids": ["2", "3"]})
+    assert b"Categorized 2 charges as Supplies" in client.get("/undo").data
+    r = _confirm_undo(client)
+    assert b"Reversed 2 charges" in r.data
+    assert _states(client) == [(1, "Other", None), (2, None, None), (3, None, None)]  # only the last action
+
+
+def test_undo_mark_revenue_restores_category_and_kind(client):
+    _upload_csv(client, b"Date,Description,Amount\n11/01/2026,CLIENT PAYMENT,100\n")
+    client.post("/categorize/1", data={"category": "Other"})
+    client.post("/review/mark?kind=revenue", data={"ids": ["1"]})
+    assert _states(client) == [(1, None, "revenue")]
+    _confirm_undo(client)
+    assert _states(client) == [(1, "Other", None)]
+
+
+def test_undo_categorize_skips_rows_changed_again(client):
+    _upload_csv(client, b"Date,Description,Amount\n11/01/2026,ALPHA ONE,10\n11/02/2026,BETA TWO,20\n")
+    client.post("/review/approve", data={"category": "Supplies", "ids": ["1", "2"]})
+    client.post("/expenses/2/category", data={"category": "Equipment"})  # edited after the bulk action
+    r = _confirm_undo(client)
+    assert b"Reversed 1 charge." in r.data and b"Skipped 1 charge that you&#39;ve edited since, so your changes to those charges remain." in r.data
+    assert _states(client) == [(1, None, None), (2, "Equipment", None)]
+
+
+def test_undo_is_one_level_and_stale_confirmation_is_refused(client):
+    _upload_csv(client, b"Date,Description,Amount\n11/01/2026,ALPHA ONE,10\n")
+    stamp = client.get("/undo").data.decode().split('name="stamp" value="')[1].split('"')[0]
+    client.post("/categorize/1", data={"category": "Other"})  # a newer action replaces the import's undo
+    r = client.post("/undo", data={"stamp": stamp}, follow_redirects=True)
+    assert b"Something changed" in r.data
+    assert _states(client) == [(1, "Other", None)]  # nothing was undone
+
+
+def test_undo_expires(tmp_path):
+    from datetime import datetime, timedelta
+    conn = db.connect(tmp_path / "u.db")
+    db.add_expense(conn, "2026-11-01", "ALPHA ONE", 10, source="card-import", batch=1)
+    now = datetime(2026, 12, 1, 9, 0)
+    db.save_import_undo(conn, 1, "a.csv", now=now)
+    assert db.get_undo(conn, now + timedelta(days=db.UNDO_EXPIRY_DAYS - 1)) is not None
+    assert db.get_undo(conn, now + timedelta(days=db.UNDO_EXPIRY_DAYS, seconds=1)) is None
+    assert conn.execute("SELECT COUNT(*) FROM undo_log").fetchone()[0] == 0  # expired snapshot is deleted

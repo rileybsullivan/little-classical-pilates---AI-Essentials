@@ -46,7 +46,8 @@ def create_app(db_path=None) -> Flask:
     @app.context_processor
     def inject():
         return {"pending": db.uncategorized_count(conn()),
-                "charges_negative": db.charges_negative(conn())}
+                "charges_negative": db.charges_negative(conn()),
+                "undo": db.get_undo(conn())}
 
     @app.template_filter("money")
     @pass_context
@@ -116,7 +117,9 @@ def create_app(db_path=None) -> Flask:
             flash("Pick a category first.")
             return redirect(url_for("categorize"))
         db.add_category(c, category)
+        before = db.snapshot_states(c, [expense_id])
         c.execute("UPDATE expenses SET category=? WHERE id=?", (category, expense_id))
+        db.save_categorize_undo(c, "Categorized {charges} as " + category, before)
         if request.form.get("remember"):
             desc = c.execute("SELECT description FROM expenses WHERE id=?", (expense_id,)).fetchone()[0]
             db.remember_vendor(c, desc, category)
@@ -142,7 +145,10 @@ def create_app(db_path=None) -> Flask:
             ids = [int(i) for i in request.form.getlist("ids")]
             # Only change charges that really are this vendor's, whatever the form says.
             allowed = {r["id"] for r in db.similar_charges(c, expense_id, category)}
-            changed = db.apply_category(c, [i for i in ids if i in allowed], category)
+            chosen = [i for i in ids if i in allowed]
+            before = db.snapshot_states(c, chosen)
+            changed = db.apply_category(c, chosen, category)
+            db.save_categorize_undo(c, "Categorized {charges} as " + category + " (same vendor)", before)
             if request.form.get("remember"):
                 db.remember_vendor(c, exp["description"], category)
             c.commit()
@@ -165,11 +171,13 @@ def create_app(db_path=None) -> Flask:
         category = request.form.get("category", "").strip()
         ids = [int(i) for i in request.form.getlist("ids")]
         if not category or not ids:
-            flash("Nothing was approved. Tick at least one charge and choose a category.")
+            flash("You didn't approve anything. Tick at least one charge and choose a category.")
             return redirect(url_for("categorize"))
         db.add_category(c, category)
+        before = db.snapshot_states(c, ids)
         c.executemany("UPDATE expenses SET category=? WHERE id=? AND category IS NULL",
                       [(category, i) for i in ids])
+        db.save_categorize_undo(c, "Categorized {charges} as " + category, before)
         c.commit()
         flash(f"Categorized {len(ids)} charge(s) as {category}.")
         return redirect(url_for("categorize"))
@@ -180,10 +188,12 @@ def create_app(db_path=None) -> Flask:
         kind = request.args.get("kind")
         ids = [int(i) for i in request.form.getlist("ids")]
         if kind not in db.KINDS or not ids:
-            flash("Nothing was changed. Tick at least one charge first.")
+            flash("You didn't change anything. Tick at least one charge first.")
             return redirect(url_for("categorize"))
+        before = db.snapshot_states(c, ids)
         for i in ids:
             db.set_kind(c, i, kind)
+        db.save_categorize_undo(c, "Marked {charges} as " + ("revenue" if kind == "revenue" else "not business"), before)
         c.commit()
         flash(f"Marked {len(ids)} charge(s) as " + ("revenue." if kind == "revenue" else "not business."))
         return redirect(url_for("categorize"))
@@ -258,7 +268,7 @@ def create_app(db_path=None) -> Flask:
             return redirect(request.referrer or url_for("expenses"))
         conn().commit()
         flash(("Marked as revenue — it counts as income, not an expense." if kind == "revenue"
-               else "Marked as not a business expense — it's left out of everything.")
+               else "Marked as not a business expense — the tool leaves it out of everything.")
               if kind else "Restored to your expenses.")
         return redirect(request.referrer or url_for("expenses"))
 
@@ -393,7 +403,9 @@ def create_app(db_path=None) -> Flask:
             batch = db.next_batch(c)
             added = db.add_imported(c, parsed, "card-import", batch)
             if added:
-                db.record_import(c, batch, "Statement PDF" if is_pdf else upload.filename, datetime.now().strftime("%Y-%m-%d %H:%M"))
+                name = "Statement PDF" if is_pdf else upload.filename
+                db.record_import(c, batch, name, datetime.now().strftime("%Y-%m-%d %H:%M"))
+                db.save_import_undo(c, batch, name)
             c.commit()
             skipped = len(parsed) - added
             flash(f"Imported {added} new charge(s)" + (f", skipped {skipped} duplicate(s)." if skipped else "."))
@@ -407,8 +419,31 @@ def create_app(db_path=None) -> Flask:
         deleted = db.delete_import(c, batch)
         c.commit()
         flash(f"Deleted that import ({deleted} charge{'' if deleted == 1 else 's'}). You can upload a new file now."
-              if deleted else "That import was already gone.")
+              if deleted else "That import no longer exists.")
         return redirect(url_for("import_csv"))
+
+    @app.route("/undo", methods=["GET", "POST"])
+    def undo_last():
+        """Show exactly what Undo would reverse; only a confirmed POST changes anything."""
+        c = conn()
+        plan = db.undo_plan(c)
+        if plan is None:
+            flash("There's nothing to undo.")
+            return redirect(url_for("expenses"))
+        back = url_for("import_csv") if plan["action"] == "import" else url_for("categorize")
+        if request.method == "POST":
+            if request.form.get("stamp") != plan["created_at"]:  # a newer action replaced the one she was shown
+                flash("Something changed since you opened that. Please review it again.")
+                return redirect(url_for("undo_last"))
+            result = db.apply_undo(c)
+            c.commit()
+            msg = f"Undid: {result['label']}. Reversed {db.charges_phrase(result['reverted'])}."
+            if result["skipped"]:
+                msg += (f" Skipped {db.charges_phrase(result['skipped'])} that you've edited since, "
+                        "so your changes to those charges remain.")
+            flash(msg)
+            return redirect(back)
+        return render_template("undo.html", plan=plan, back=back, shown=15)
 
     @app.post("/import/flip")
     def flip_import():
@@ -515,7 +550,7 @@ def create_app(db_path=None) -> Flask:
         try:
             safety = backup.restore(app.config["DB_PATH"], source, folders[0] if folders else None)
         except (ValueError, OSError, sqlite3.Error) as e:
-            flash(f"Restore failed, and your current data was not changed: {e}")
+            flash(f"Restore failed, and your current data stays the same: {e}")
             return redirect(url_for("backup_page"))
         finally:
             if request.form.get("upload"):

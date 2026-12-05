@@ -9,7 +9,7 @@
 </form>
 
 {% if pending %}
-<div class="flash">{{ pending }} charge{{ '' if pending == 1 else 's' }} still uncategorized. They are listed separately in the export until you
+<div class="flash">{{ pending }} charge{{ '' if pending == 1 else 's' }} still uncategorized. The export lists them separately until you
   <a href="{{ url_for('categorize') }}">categorize them</a>.</div>
 {% endif %}
 {% if report.unassigned %}
@@ -26,7 +26,7 @@
     <div class="actions"><button type="submit">Download</button></div>
   </form>
   <p class="muted small">Both contain a summary by Schedule C line, then the detail by your categories.
-    Amounts are money spent (refunds reduce them), whatever the sign setting below. Revenue and non-business items are left out.</p>
+    Amounts are money spent (refunds reduce them), whatever the sign setting below. The export leaves out revenue and non-business items.</p>
 </div>
 
 <div class="card">
@@ -39,7 +39,7 @@
       <td class="num">{{ l.total|spent }}</td></tr>
     {% endfor %}
     {% if report.unassigned %}
-    <tr><td></td><td>Not yet assigned a tax line<div class="muted small">{{ report.unassigned|map(attribute=0)|join(', ') }}</div></td>
+    <tr><td></td><td>Categories without a tax line<div class="muted small">{{ report.unassigned|map(attribute=0)|join(', ') }}</div></td>
       <td class="num">{{ report.unassigned|map(attribute=1)|sum|spent }}</td></tr>
     {% endif %}
     {% if report.uncategorized %}

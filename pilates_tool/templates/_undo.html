@@ -1,0 +1,6 @@
+{% if undo %}
+<div class="card">
+  <strong>Last action:</strong> {{ undo.label }}.
+  <a class="button secondary" href="{{ url_for('undo_last') }}">Undo&hellip;</a>
+</div>
+{% endif %}

@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block content %}
+{% set n = plan.revert|length %}
+{% set k = plan.skipped|length %}
+<div class="card">
+  <h2>Undo last action?</h2>
+  <p><strong>{{ plan.label }}</strong></p>
+  <p class="muted">
+    {% if plan.action == 'import' %}
+      This removes the charges that import added. It doesn't touch charges from earlier imports or anything you added by hand.
+    {% else %}
+      This puts each charge back the way it was before that change.
+    {% endif %}
+    Undo only reverses the most recent action, and it stays available until {{ plan.expires_at.strftime('%b %d') }}.
+  </p>
+
+  <p>
+    {% if n %}The tool will {{ 'remove' if plan.action == 'import' else 'restore' }} <strong>{{ n }} charge{{ '' if n == 1 else 's' }}</strong>.{% else %}Nothing can be reversed.{% endif %}
+    {% if k %}The tool will skip <strong>{{ k }} charge{{ '' if k == 1 else 's' }}</strong> because you've edited {{ 'it' if k == 1 else 'them' }} since, and it will leave your changes alone.{% endif %}
+  </p>
+
+  {% if n %}
+  <h3>The tool will {{ 'remove' if plan.action == 'import' else 'restore' }} these</h3>
+  <table>
+    <thead><tr><th>Date</th><th>Description</th><th class="num">Amount</th><th>Now</th><th>After undo</th></tr></thead>
+    <tbody>
+    {% for r in plan.revert[:shown] %}
+    <tr><td>{{ r.date }}</td><td>{{ r.description }}</td><td class="num">{{ r.amount|money }}</td><td>{{ r.from }}</td><td>{{ r.to }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% if n > shown %}<p class="muted small">&hellip;and {{ n - shown }} more.</p>{% endif %}
+  {% endif %}
+
+  {% if k %}
+  <h3>The tool will skip these</h3>
+  <table>
+    <thead><tr><th>Date</th><th>Description</th><th class="num">Amount</th><th>Why</th></tr></thead>
+    <tbody>
+    {% for r in plan.skipped[:shown] %}
+    <tr><td>{{ r.date }}</td><td>{{ r.description }}</td><td class="num">{{ r.amount|money }}</td><td>{{ r.reason }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% if k > shown %}<p class="muted small">&hellip;and {{ k - shown }} more.</p>{% endif %}
+  {% endif %}
+
+  <form method="post" action="{{ url_for('undo_last') }}">
+    <input type="hidden" name="stamp" value="{{ plan.created_at }}">
+    <div class="actions">
+      {% if n or k %}<button type="submit">Yes, undo it</button>{% else %}<button type="submit">Clear this undo</button>{% endif %}
+      <a class="button secondary" href="{{ back }}">Cancel</a>
+    </div>
+  </form>
+</div>
+{% endblock %}
