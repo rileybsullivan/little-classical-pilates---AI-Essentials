@@ -515,7 +515,7 @@ def test_fetch_upload_returns_json(client):
 def test_receipts_page_ignores_offsite_back_link(client):
     eid = _expense_id(client)
     page = client.get(f"/expenses/{eid}/receipts?back=javascript:alert(1)").data
-    assert b"javascript:" not in page
+    assert b"href=\"javascript:" not in page  # the hidden search field may echo the URL, but no link may use it
 
 
 def test_delete_warnings_mention_receipts_only_when_present(client):
@@ -914,3 +914,54 @@ def test_categorize_page_shows_reasons(client):
     page = client.get("/categorize").data.decode()
     assert "built-in rules file under Software" in page
     assert "hasn&#39;t seen Mystery Vendor before" in page
+
+
+@pytest.fixture
+def searchable(client):
+    for date_, desc, amount, notes in [
+        ("2026-11-01", "ACUITY SCHEDULING", "20", ""),
+        ("2026-11-05", "STRIPE FEE", "12.50", "monthly processing"),
+        ("2026-10-09", "NACAMS LIABILITY INSURANCE", "150", "annual premium"),
+    ]:
+        client.post("/add", data={"date": date_, "description": desc, "amount": amount, "notes": notes})
+    return client
+
+
+def _found(client, q):
+    page = client.get("/search", query_string={"q": q}).data.decode()
+    return [v for v in ("ACUITY", "STRIPE", "NACAMS") if v in page.split("<main>")[1]]
+
+
+def test_search_words_phrases_and_notes(searchable):
+    assert _found(searchable, "acuity") == ["ACUITY"]
+    assert _found(searchable, "processing") == ["STRIPE"]
+    assert _found(searchable, '"liability insurance"') == ["NACAMS"]
+    assert _found(searchable, "stripe acuity") == []  # every word must match
+
+
+def test_search_amounts_and_dates(searchable):
+    assert _found(searchable, "$12.50") == ["STRIPE"]
+    assert _found(searchable, "20") == ["ACUITY"]
+    assert _found(searchable, ">100") == ["NACAMS"]
+    assert _found(searchable, "$10-25") == ["ACUITY", "STRIPE"]
+    assert _found(searchable, "2026-10") == ["NACAMS"]
+    assert _found(searchable, "11/5/2026") == ["STRIPE"]
+
+
+def test_search_status_category_and_empty(searchable):
+    assert _found(searchable, "uncategorized") == ["ACUITY", "STRIPE", "NACAMS"]
+    searchable.post("/categorize/1", data={"category": "Software & Subscriptions"})
+    assert _found(searchable, "software") == ["ACUITY"]
+    assert searchable.get("/search").status_code == 200
+    assert searchable.get("/search?q=zzzz").status_code == 200
+
+
+def test_clearing_search_returns_to_origin_page(searchable):
+    page = searchable.get("/expenses?month=2026-11").data.decode()
+    assert 'name="from" value="/expenses?month=2026-11"' in page
+    results = searchable.get("/search", query_string={"q": "acuity", "from": "/expenses?month=2026-11"})
+    assert 'name="from" value="/expenses?month=2026-11"' in results.data.decode()  # kept across searches
+    back = searchable.get("/search", query_string={"q": "", "from": "/expenses?month=2026-11"})
+    assert back.status_code == 302 and back.headers["Location"] == "/expenses?month=2026-11"
+    for bad in ("https://evil.example", "//evil.example", "/search?q=x"):
+        assert searchable.get("/search", query_string={"q": "", "from": bad}).status_code == 200

@@ -24,6 +24,23 @@
       <a href="{{ url_for('backup_page') }}">Backup</a>
       </div>
     </nav>
+    <form method="get" action="{{ url_for('search_page') }}" class="search-box" role="search">
+      <input type="search" name="q" value="{{ request.args.get('q', '') if request.endpoint == 'search_page' else '' }}"
+             placeholder="Search vendors, notes, categories, amounts, dates…" aria-label="Search all charges">
+      <input type="hidden" name="from" value="{{ request.args.get('from', '') if request.endpoint == 'search_page' else request.full_path.rstrip('?') }}">
+      <button type="submit">Search</button>
+    </form>
+    {% if request.endpoint == 'search_page' %}
+    <script>
+      // Emptying the box (backspace, or the clear × button) returns her to the page she searched from.
+      // The short wait lets her retype right away (for example, after selecting all) without leaving.
+      var box = document.querySelector('.search-box input[type=search]'), wait;
+      box.addEventListener('input', function () {
+        clearTimeout(wait);
+        if (this.value === '') wait = setTimeout(function () { if (box.value === '') box.form.submit(); }, 700);
+      });
+    </script>
+    {% endif %}
   </header>
   {% if pending and request.endpoint != 'categorize' %}
   <div class="reminder">

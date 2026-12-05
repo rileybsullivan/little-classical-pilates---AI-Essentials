@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 from flask import Flask, Response, abort, flash, g, redirect, render_template, request, url_for
 from jinja2 import pass_context
 
-from . import backup, csv_import, db, pdf_import, tax_export
+from . import backup, csv_import, db, pdf_import, search, tax_export
 
 
 def create_app(db_path=None) -> Flask:
@@ -97,6 +97,17 @@ def create_app(db_path=None) -> Flask:
                                year_pl=year_pl, year_biggest=max((a for _, a in year_pl["by_category"]), default=0) or 1,
                                rows=rows, total=total, biggest=biggest, excluded=excluded,
                                revenue=revenue, net=revenue - total)
+
+    @app.route("/search")
+    def search_page():
+        query = request.args.get("q", "").strip()
+        origin = request.args.get("from", "")
+        # Clearing the box sends her back to the page she started from (local paths only).
+        if not query and origin.startswith("/") and not origin.startswith("//") \
+                and urlsplit(origin).path != url_for("search_page"):
+            return redirect(origin)
+        return render_template("search.html", q=query, result=search.search(conn(), query),
+                               kinds=db.KINDS, max_results=search.MAX_RESULTS)
 
     @app.route("/categorize")
     def categorize():

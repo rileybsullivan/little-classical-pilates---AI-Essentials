@@ -91,3 +91,8 @@ tr.total-row td { border-top: 2px solid #ccc; font-weight: 600; }
 
 .label-left { display: flex; align-items: center; gap: 10px; font-size: 18px; font-weight: 700; }
 .label-left select { width: auto; margin-top: 0; font-size: 14px; font-weight: 400; }
+
+.search-box { display: flex; gap: 8px; width: 100%; max-width: 560px; }
+.search-box input { flex: 1; min-width: 0; }
+table.help td { padding: 6px 12px 6px 0; vertical-align: top; }
+table.help td:first-child { white-space: nowrap; }

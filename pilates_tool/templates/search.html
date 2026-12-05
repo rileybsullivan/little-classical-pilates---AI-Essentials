@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block content %}
+{% if not q %}
+<div class="card">
+  <h2>Search</h2>
+  <p>Type in the box above to search every charge, including revenue and not-business items. Every word you type must match.</p>
+  <table class="help">
+    <tr><td><code>acuity</code></td><td>A vendor, note, category, tax line, receipt file name, or imported file name.</td></tr>
+    <tr><td><code>"liability insurance"</code></td><td>An exact phrase. Put it in quotes.</td></tr>
+    <tr><td><code>$45.00</code> or <code>45.00</code></td><td>Charges of exactly that amount.</td></tr>
+    <tr><td><code>&gt;100</code>, <code>&lt;=20</code></td><td>Charges above or below an amount.</td></tr>
+    <tr><td><code>$10-50</code></td><td>Charges between two amounts.</td></tr>
+    <tr><td><code>2026-11</code>, <code>2026</code>, <code>11/5/2026</code></td><td>A month, a year, or a day.</td></tr>
+    <tr><td><code>uncategorized</code>, <code>revenue</code>, <code>personal</code></td><td>Charges with that status.</td></tr>
+    <tr><td><code>receipt</code></td><td>Charges that have a receipt attached.</td></tr>
+  </table>
+  <p class="muted small">Combine them, for example <code>stripe 2026-11 &gt;10</code> or <code>insurance "late fee"</code>. Capital letters and the minus sign on a charge never matter.</p>
+</div>
+{% else %}
+<p class="muted">
+  {{ result.count }} charge{{ '' if result.count == 1 else 's' }} match “{{ q }}”
+  {% if result.count %}&middot; {{ result.expense_total|money }} in business expenses{% endif %}
+  {% if result.revenue_count %}&middot; {{ result.revenue_count }} revenue{% endif %}
+  {% if result.personal_count %}&middot; {{ result.personal_count }} not business{% endif %}
+</p>
+{% if result.truncated %}<div class="flash">Showing the newest {{ max_results }}. Add more words to narrow the search.</div>{% endif %}
+<div class="card">
+  <table>
+    <thead><tr><th>Date</th><th>Description</th><th class="num">Amount</th><th>Category</th></tr></thead>
+    <tbody>
+    {% for r in result.rows %}
+    <tr>
+      <td>{{ r.date }}</td>
+      <td>{{ r.description }}{% if r.notes %}<div class="muted small">{{ r.notes }}</div>{% endif %}
+        <a class="clip {{ 'has' if r.receipts }}" href="{{ url_for('receipts', expense_id=r.id, back=request.full_path.rstrip('?')) }}">📎 {{ ('Receipts (' ~ r.receipts ~ ')') if r.receipts else 'Add receipt' }}</a>
+      </td>
+      <td class="num">{{ r.amount|money }}</td>
+      <td>
+        {% if r.kind %}<span class="tag">{{ kinds[r.kind] }}</span>
+        {% elif r.category %}{{ r.category }}
+        {% else %}<a href="{{ url_for('categorize') }}" class="muted">Needs a category</a>{% endif %}
+      </td>
+    </tr>
+    {% else %}
+    <tr><td colspan="4" class="muted">Nothing matches. Try fewer words, or check the spelling.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+{% endblock %}
