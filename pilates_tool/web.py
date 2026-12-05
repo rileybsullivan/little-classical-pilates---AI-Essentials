@@ -1,9 +1,9 @@
 from datetime import date, datetime
 
-from flask import Flask, flash, g, redirect, render_template, request, url_for
+from flask import Flask, Response, flash, g, redirect, render_template, request, url_for
 from jinja2 import pass_context
 
-from . import csv_import, db
+from . import csv_import, db, tax_export
 
 
 def create_app(db_path=None) -> Flask:
@@ -35,6 +35,11 @@ def create_app(db_path=None) -> Flask:
             value = -value
         return f"-${abs(value):,.2f}" if value < 0 else f"${value:,.2f}"
 
+    @app.template_filter("spent")
+    def spent(value):
+        # Tax pages always show money spent as positive, whatever the sign display setting.
+        return f"-${abs(value):,.2f}" if value < 0 else f"${value:,.2f}"
+
     @app.post("/settings/sign")
     def toggle_sign():
         db.set_charges_negative(conn(), not db.charges_negative(conn()))
@@ -62,10 +67,12 @@ def create_app(db_path=None) -> Flask:
             "WHERE kind IS NULL AND substr(date, 1, 4) = ? AND substr(date, 1, 7) <= ?",
             (month[:4], month)).fetchone()[0]
         excluded = conn().execute(
-            "SELECT COUNT(*) FROM expenses WHERE substr(date, 1, 7) = ? AND kind IS NOT NULL",
+            "SELECT COUNT(*) FROM expenses WHERE substr(date, 1, 7) = ? AND kind = 'personal'",
             (month,)).fetchone()[0]
+        revenue = db.revenue_total(conn(), month)
         return render_template("dashboard.html", month=month, months=months,
-                               rows=rows, total=total, biggest=biggest, excluded=excluded, ytd=ytd)
+                               rows=rows, total=total, biggest=biggest, excluded=excluded, ytd=ytd,
+                               revenue=revenue, net=revenue - total)
 
     @app.route("/categorize")
     def categorize():
@@ -129,7 +136,7 @@ def create_app(db_path=None) -> Flask:
         if category == "__ignored__":
             sql += " AND kind IS NOT NULL"
         else:
-            sql += " AND kind IS NULL"  # deposits / personal items never count as expenses
+            sql += " AND kind IS NULL"  # revenue / personal items never count as expenses
             if category == "__none__":
                 sql += " AND category IS NULL"
             elif category:
@@ -178,13 +185,14 @@ def create_app(db_path=None) -> Flask:
 
     @app.post("/expenses/<int:expense_id>/mark")
     def mark_expense(expense_id):
-        kind = request.args.get("kind") or None  # 'deposit', 'personal', or empty to restore
+        kind = request.args.get("kind") or None  # 'revenue', 'personal', or empty to restore
         try:
             db.set_kind(conn(), expense_id, kind)
         except ValueError:
             return redirect(request.referrer or url_for("expenses"))
         conn().commit()
-        flash("Marked as " + db.KINDS[kind].lower() + " — it won't count toward expenses."
+        flash(("Marked as revenue — it counts as income, not an expense." if kind == "revenue"
+               else "Marked as not a business expense — it's left out of everything.")
               if kind else "Restored to your expenses.")
         return redirect(request.referrer or url_for("expenses"))
 
@@ -263,5 +271,52 @@ def create_app(db_path=None) -> Flask:
         flash(f"Flipped the sign on {flipped} charge(s) from your last import." if flipped
               else "There's no import to fix.")
         return redirect(url_for("expenses"))
+
+    def year_arg(years):
+        year = request.args.get("year", "")
+        if not (year.isdigit() and len(year) == 4):
+            year = years[0] if years else str(date.today().year)
+        if year not in years:
+            years.insert(0, year)
+        return year, years
+
+    def tax_year_arg():
+        return year_arg(db.tax_years(conn()))
+
+    @app.route("/profit")
+    def profit():
+        year, years = year_arg(db.profit_loss_years(conn()))
+        return render_template("profit.html", year=year, years=years, pl=db.profit_loss(conn(), year))
+
+    @app.route("/tax")
+    def tax():
+        year, years = tax_year_arg()
+        return render_template("tax.html", year=year, years=years, report=db.tax_report(conn(), year),
+                               category_lines=db.category_tax_lines(conn()),
+                               schedule_c_lines=db.SCHEDULE_C_LINES, formats=tax_export.FORMATS)
+
+    @app.route("/tax/export")
+    def tax_download():
+        year, _ = tax_year_arg()
+        try:
+            data, mimetype, filename = tax_export.build(db.tax_report(conn(), year),
+                                                        request.args.get("format", "csv"))
+        except (ValueError, RuntimeError) as e:
+            flash(str(e))
+            return redirect(url_for("tax", year=year))
+        return Response(data, mimetype=mimetype,
+                        headers={"Content-Disposition": f'attachment; filename="{filename}"'})
+
+    @app.post("/tax/lines")
+    def save_tax_lines():
+        c = conn()
+        for name, line in zip(request.form.getlist("category"), request.form.getlist("tax_line")):
+            try:
+                db.set_tax_line(c, name, line or None)
+            except ValueError:
+                continue
+        c.commit()
+        flash("Saved tax lines.")
+        return redirect(url_for("tax", year=request.form.get("year") or None))
 
     return app

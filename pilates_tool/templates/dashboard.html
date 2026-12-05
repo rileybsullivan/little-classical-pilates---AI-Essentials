@@ -9,8 +9,17 @@
 </form>
 <div class="totals">
   <div class="card big">
+    <div class="muted">Revenue in {{ month }}</div>
+    <div class="total">{{ revenue|spent }}</div>
+  </div>
+  <div class="card big">
     <div class="muted">Total spent in {{ month }}</div>
     <div class="total">{{ total|money }}</div>
+  </div>
+  <div class="card big">
+    <div class="muted">Net income in {{ month }}</div>
+    <div class="total {{ 'neg' if net < 0 }}">{{ net|spent }}</div>
+    <a class="small" href="{{ url_for('profit', year=month[:4]) }}">See profit &amp; loss &rarr;</a>
   </div>
   <div class="card big">
     <div class="muted">Year to date ({{ month[:4] }}, through {{ month }})</div>
@@ -18,7 +27,7 @@
   </div>
 </div>
 {% if excluded %}
-<p class="muted small">{{ excluded }} revenue / deposit / non-business item{{ '' if excluded == 1 else 's' }} left out of {{ month }}.
+<p class="muted small">{{ excluded }} non-business item{{ '' if excluded == 1 else 's' }} left out of {{ month }}.
   <a href="{{ url_for('expenses', category='__ignored__', month=month) }}">View</a></p>
 {% endif %}
 <div class="card">

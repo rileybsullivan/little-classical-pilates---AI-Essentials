@@ -11,10 +11,12 @@
     <h1>little classical studio<br>Expense Tracker</h1>
     <nav>
       <a href="{{ url_for('dashboard') }}">Overview</a>
+      <a href="{{ url_for('profit') }}">Profit &amp; loss</a>
       <a href="{{ url_for('review') }}">Review suggestions{% if pending %} <span class="badge">{{ pending }}</span>{% endif %}</a>
       <a href="{{ url_for('categorize') }}">Categorize</a>
       <a href="{{ url_for('expenses') }}">All expenses</a>
-      <a href="{{ url_for('excluded_items') }}">Excluded items</a>
+      <a href="{{ url_for('excluded_items') }}">Revenue &amp; other</a>
+      <a href="{{ url_for('tax') }}">Tax export</a>
       <a href="{{ url_for('add') }}">Add expense</a>
       <a href="{{ url_for('import_csv') }}">Import charges</a>
     </nav>

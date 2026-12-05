@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block content %}
+<form method="get" class="inline">
+  <label>Year
+    <select name="year" onchange="this.form.submit()">
+      {% for y in years %}<option value="{{ y }}" {{ 'selected' if y == year }}>{{ y }}</option>{% endfor %}
+    </select>
+  </label>
+</form>
+
+<div class="card">
+  <h2>How is the business doing in {{ year }}?</h2>
+  {% if pl.months %}
+  <p>
+    So far you've earned <strong>{{ pl.revenue|spent }}</strong> and spent <strong>{{ pl.expenses|spent }}</strong>,
+    {% if pl.net >= 0 %}leaving <strong class="pos">{{ pl.net|spent }} in profit</strong>{% else %}which is <strong class="neg">{{ (-pl.net)|spent }} more than you've earned</strong>{% endif %}{% if pl.margin is not none %}
+    ({{ pl.margin|round|int }}% of revenue){% endif %}.
+  </p>
+  <ul>
+    {% if pl.latest %}
+    <li>Latest month ({{ pl.latest.month }}): net <strong class="{{ 'neg' if pl.latest.net < 0 }}">{{ pl.latest.net|spent }}</strong>{% if pl.previous %},
+      {% set diff = pl.latest.net - pl.previous.net %}{{ 'up' if diff >= 0 else 'down' }} {{ (diff if diff >= 0 else -diff)|spent }} from {{ pl.previous.month }}{% endif %}.</li>
+    {% endif %}
+    {% if pl.best and pl.months|length > 1 %}<li>Best month: {{ pl.best.month }} ({{ pl.best.net|spent }}).</li>{% endif %}
+    <li>Average per month with activity: {{ pl.average_net|spent }} net.</li>
+  </ul>
+  {% if not pl.revenue %}
+  <p class="muted">No revenue recorded in {{ year }} yet. Click <strong>Revenue</strong> on each deposit under
+    <a href="{{ url_for('review') }}">Review suggestions</a> or <a href="{{ url_for('expenses') }}">All expenses</a> so it counts here.</p>
+  {% endif %}
+  {% else %}
+  <p class="muted">Nothing recorded for {{ year }} yet. <a href="{{ url_for('import_csv') }}">Import charges</a> to get started.</p>
+  {% endif %}
+</div>
+
+{% if pl.months %}
+<div class="card">
+  <h2>Month by month</h2>
+  <table>
+    <tr><th>Month</th><th class="num">Revenue</th><th class="num">Expenses</th><th class="num">Net income</th><th class="num">Margin</th></tr>
+    {% for m in pl.months %}
+    <tr>
+      <td><a href="{{ url_for('dashboard', month=m.month) }}">{{ m.month }}</a></td>
+      <td class="num">{{ m.revenue|spent }}</td>
+      <td class="num">{{ m.expenses|spent }}</td>
+      <td class="num {{ 'neg' if m.net < 0 else 'pos' }}">{{ m.net|spent }}</td>
+      <td class="num">{{ (m.margin|round|int ~ '%') if m.margin is not none else '—' }}</td>
+    </tr>
+    {% endfor %}
+    <tr class="total-row">
+      <td>{{ year }} total</td>
+      <td class="num">{{ pl.revenue|spent }}</td>
+      <td class="num">{{ pl.expenses|spent }}</td>
+      <td class="num {{ 'neg' if pl.net < 0 else 'pos' }}">{{ pl.net|spent }}</td>
+      <td class="num">{{ (pl.margin|round|int ~ '%') if pl.margin is not none else '—' }}</td>
+    </tr>
+  </table>
+</div>
+
+<div class="card">
+  <h2>Profit &amp; loss statement, {{ year }}</h2>
+  <table>
+    <tr><td><strong>Revenue</strong></td><td class="num"><strong>{{ pl.revenue|spent }}</strong></td></tr>
+    <tr><td colspan="2" class="muted">Expenses</td></tr>
+    {% for cat, total in pl.by_category %}
+    <tr><td>&nbsp;&nbsp;&nbsp;{{ cat }}</td><td class="num">{{ total|spent }}</td></tr>
+    {% endfor %}
+    <tr><td><strong>Total expenses</strong></td><td class="num"><strong>{{ pl.expenses|spent }}</strong></td></tr>
+    <tr class="total-row"><td>Net income</td><td class="num {{ 'neg' if pl.net < 0 else 'pos' }}">{{ pl.net|spent }}</td></tr>
+  </table>
+  <p class="muted small">Revenue is everything labeled <em>Revenue</em>. Items labeled <em>Not a business expense</em> are left out.
+    This is cash-basis and before taxes. Charges not yet categorized are still counted as expenses, under Uncategorized.</p>
+</div>
+{% endif %}
+{% endblock %}

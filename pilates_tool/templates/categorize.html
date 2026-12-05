@@ -29,7 +29,6 @@
     <div class="actions">
       <span class="muted">Not an expense?</span>
       <button type="submit" class="secondary" formaction="{{ url_for('mark_expense', expense_id=exp.id, kind='revenue') }}">It's revenue</button>
-      <button type="submit" class="secondary" formaction="{{ url_for('mark_expense', expense_id=exp.id, kind='deposit') }}">It's a deposit</button>
       <button type="submit" class="secondary" formaction="{{ url_for('mark_expense', expense_id=exp.id, kind='personal') }}">Not a business expense</button>
     </div>
   </form>

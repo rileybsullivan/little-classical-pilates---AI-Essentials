@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block content %}
+<form method="get" class="inline">
+  <label>Tax year
+    <select name="year" onchange="this.form.submit()">
+      {% for y in years %}<option value="{{ y }}" {{ 'selected' if y == year }}>{{ y }}</option>{% endfor %}
+    </select>
+  </label>
+</form>
+
+{% if pending %}
+<div class="flash">{{ pending }} charge{{ '' if pending == 1 else 's' }} still uncategorized. They are listed separately in the export until you
+  <a href="{{ url_for('review') }}">categorize them</a>.</div>
+{% endif %}
+{% if report.unassigned %}
+<div class="flash">{{ report.unassigned|length }} categor{{ 'y has' if report.unassigned|length == 1 else 'ies have' }} no Schedule C line yet
+  ({{ report.unassigned|map(attribute=0)|join(', ') }}). Pick a line below.</div>
+{% endif %}
+
+<div class="card">
+  <h2>Download for {{ year }}</h2>
+  <form method="get" action="{{ url_for('tax_download') }}">
+    <input type="hidden" name="year" value="{{ year }}">
+    <label class="check"><input type="radio" name="format" value="csv" checked> CSV (opens in Excel or Google Sheets)</label>
+    <label class="check"><input type="radio" name="format" value="pdf"> PDF (to print or email)</label>
+    <div class="actions"><button type="submit">Download</button></div>
+  </form>
+  <p class="muted small">Both contain a summary by Schedule C line, then the detail by your categories.
+    Amounts are money spent (refunds reduce them), whatever the sign setting below. Revenue and non-business items are left out.</p>
+</div>
+
+<div class="card">
+  <h2>Summary by Schedule C line</h2>
+  {% if report.lines or report.unassigned or report.uncategorized %}
+  <table>
+    <tr><th>Line</th><th>Description</th><th class="num">Total</th></tr>
+    {% for l in report.lines %}
+    <tr><td>{{ l.key }}</td><td>{{ l.name }}<div class="muted small">{{ l.categories|map(attribute=0)|join(', ') }}</div></td>
+      <td class="num">{{ l.total|spent }}</td></tr>
+    {% endfor %}
+    {% if report.unassigned %}
+    <tr><td></td><td>Not yet assigned a tax line<div class="muted small">{{ report.unassigned|map(attribute=0)|join(', ') }}</div></td>
+      <td class="num">{{ report.unassigned|map(attribute=1)|sum|spent }}</td></tr>
+    {% endif %}
+    {% if report.uncategorized %}
+    <tr><td></td><td>Uncategorized charges</td><td class="num">{{ report.uncategorized|spent }}</td></tr>
+    {% endif %}
+    <tr><td></td><td><strong>Total expenses</strong></td><td class="num"><strong>{{ report.total|spent }}</strong></td></tr>
+  </table>
+  {% else %}
+  <p class="muted">No expenses in {{ year }} yet.</p>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h2>Which Schedule C line does each category go on?</h2>
+  <form method="post" action="{{ url_for('save_tax_lines') }}">
+    <input type="hidden" name="year" value="{{ year }}">
+    <table>
+      {% for c in category_lines %}
+      <tr>
+        <td>{{ c.name }}<input type="hidden" name="category" value="{{ c.name }}"></td>
+        <td>
+          <select name="tax_line" class="{{ 'needs' if not c.tax_line }}">
+            <option value="">Not assigned</option>
+            {% for key, label in schedule_c_lines %}
+            <option value="{{ key }}" {{ 'selected' if key == c.tax_line }}>Line {{ key }}: {{ label }}</option>
+            {% endfor %}
+          </select>
+        </td>
+      </tr>
+      {% endfor %}
+    </table>
+    <div class="actions"><button type="submit">Save tax lines</button></div>
+  </form>
+  <p class="muted small">These are starting suggestions. Ask your tax preparer if you're unsure, especially for equipment,
+    software and anything that mixes travel and meals (meals belong on line 24b).</p>
+</div>
+{% endblock %}

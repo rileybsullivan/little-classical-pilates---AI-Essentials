@@ -63,3 +63,7 @@ button.secondary:hover { background: #d8d4c8; }
 .bar span { display: block; height: 100%; background: var(--accent); }
 .bar-amount { text-align: right; font-variant-numeric: tabular-nums; }
 @media (max-width: 600px) { .bar-row { grid-template-columns: 1fr 80px; } .bar { display: none; } }
+
+.neg { color: #b94a48; }
+.pos { color: #2f7d4a; }
+tr.total-row td { border-top: 2px solid #ccc; font-weight: 600; }

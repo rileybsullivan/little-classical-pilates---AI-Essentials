@@ -12,7 +12,7 @@
       <option value="">All</option>
       <option value="__none__" {{ 'selected' if category == '__none__' }}>Needs categorizing</option>
       {% for c in categories %}<option value="{{ c }}" {{ 'selected' if c == category }}>{{ c }}</option>{% endfor %}
-      <option value="__ignored__" {{ 'selected' if category == '__ignored__' }}>Excluded (revenue / deposits / not business)</option>
+      <option value="__ignored__" {{ 'selected' if category == '__ignored__' }}>Revenue and not-business items</option>
     </select>
   </label>
   <span class="muted">{{ rows|length }} expense{{ '' if rows|length == 1 else 's' }} &middot; {{ total|money }}</span>
@@ -45,7 +45,6 @@
       <td class="mark-cell">
         <form method="post" class="row-form">
           <button type="submit" class="mini" formaction="{{ url_for('mark_expense', expense_id=r.id, kind='revenue') }}">Revenue</button>
-          <button type="submit" class="mini" formaction="{{ url_for('mark_expense', expense_id=r.id, kind='deposit') }}">Deposit</button>
           <button type="submit" class="mini" formaction="{{ url_for('mark_expense', expense_id=r.id, kind='personal') }}">Not business</button>
           <button type="submit" class="link danger" formaction="{{ url_for('delete_expense', expense_id=r.id) }}"
                   onclick="return confirm('Delete this expense?')" title="Delete">Delete</button>

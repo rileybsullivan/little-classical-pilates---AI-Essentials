@@ -70,18 +70,20 @@ def test_review_approval_only_applies_selected(client):
     assert b"NACAMS A" not in page and b"NACAMS B" in page
 
 
-def test_deposits_and_personal_items_are_excluded_everywhere(client):
+def test_revenue_and_personal_items_never_count_as_expenses(client):
     from io import BytesIO
     csv_bytes = (b"Date,Description,Amount\n11/01/2026,ONLINE TRANSFER FROM KATIE,500\n"
                  b"11/02/2026,GROCERY STORE,40\n11/03/2026,NACAMS INSURANCE,90\n")
     client.post("/import", data={"file": (BytesIO(csv_bytes), "c.csv"), "purchases_are": "positive"},
                 content_type="multipart/form-data")
-    client.post("/expenses/1/mark?kind=deposit")
+    client.post("/expenses/1/mark?kind=revenue")
     client.post("/expenses/2/mark?kind=personal")
     client.post("/expenses/3/category", data={"category": "Insurance"})
 
     home = client.get("/?month=2026-11").data
-    assert b"$90.00" in home and b"$500.00" not in home and b"2 revenue / deposit" in home
+    assert b"-$90.00" in home and b"1 non-business item" in home       # only the insurance is spending
+    assert b"Revenue in 2026-11" in home and b"$500.00" in home         # the deposit counts as revenue
+    assert b"$410.00" in home                                           # net income: 500 - 90
     assert b"KATIE" not in client.get("/expenses").data
     assert b"KATIE" in client.get("/expenses?category=__ignored__").data
     review = client.get("/review").data
@@ -120,7 +122,7 @@ def test_revenue_is_excluded_from_expenses(client):
                 content_type="multipart/form-data")
     client.post("/expenses/1/mark?kind=revenue")
     home = client.get("/?month=2026-11").data
-    assert b"$90.00" in home and b"$300.00" not in home and b"1 revenue" in home
+    assert b"-$90.00" in home and b"$300.00" in home and b"$210.00" in home  # spent, revenue, net
     assert b"CLIENT PAYMENT" not in client.get("/review").data
     ignored = client.get("/expenses?category=__ignored__").data
     assert b"CLIENT PAYMENT" in ignored and b"Revenue" in ignored
@@ -168,7 +170,7 @@ def test_excluded_tab_lists_filters_and_relabels(client):
     for desc in ("CLIENT PAYMENT", "TRANSFER FROM KATIE", "GROCERIES"):
         client.post("/add", data={"date": "2026-11-01", "description": desc, "amount": "50"})
     client.post("/expenses/1/mark?kind=revenue")
-    client.post("/expenses/2/mark?kind=deposit")
+    client.post("/expenses/2/mark?kind=personal")
     client.post("/expenses/3/mark?kind=personal")
 
     page = client.get("/excluded").data
@@ -196,3 +198,140 @@ def test_import_then_categorize_flow(client):
     r = client.post("/import", data={"file": (BytesIO(csv_bytes), "c.csv"), "purchases_are": "positive"},
                     content_type="multipart/form-data", follow_redirects=True)
     assert b"skipped 1 duplicate" in r.data
+
+
+def _seed_tax(tmp_path):
+    conn = db.connect(tmp_path / "t.db")
+    db.add_expense(conn, "2026-03-01", "Facebook ads", 100.0, "Marketing & Advertising")
+    db.add_expense(conn, "2026-03-02", "Ad refund", -10.0, "Marketing & Advertising")
+    db.add_expense(conn, "2026-04-01", "Acuity", 20.0, "Software & Subscriptions")
+    db.add_expense(conn, "2026-04-02", "Mystery", 5.0)
+    db.add_expense(conn, "2025-12-31", "Last year", 99.0, "Supplies")
+    db.add_category(conn, "Plants")
+    db.add_expense(conn, "2026-05-01", "Ferns", 7.0, "Plants")
+    conn.commit()
+    return conn
+
+
+def test_default_categories_have_tax_lines(tmp_path):
+    conn = db.connect(tmp_path / "t.db")
+    lines = {c["name"]: c["tax_line"] for c in db.category_tax_lines(conn)}
+    assert lines["Insurance"] == "15" and lines["Rent & Studio"] == "20b"
+    assert all(lines[c] in db.TAX_LINE_NAMES for c in db.DEFAULT_CATEGORIES)
+
+
+def test_old_database_gets_tax_lines(tmp_path):
+    import sqlite3
+    path = tmp_path / "old.db"
+    raw = sqlite3.connect(path)
+    raw.execute("CREATE TABLE categories (name TEXT PRIMARY KEY)")
+    raw.execute("INSERT INTO categories VALUES ('Insurance')")
+    raw.execute("INSERT INTO categories VALUES ('My Custom')")
+    raw.commit()
+    raw.close()
+    lines = {c["name"]: c["tax_line"] for c in db.category_tax_lines(db.connect(path))}
+    assert lines == {"Insurance": "15", "My Custom": None}
+
+
+def test_tax_report_groups_by_line(tmp_path):
+    report = db.tax_report(_seed_tax(tmp_path), "2026")
+    by_key = {l["key"]: l for l in report["lines"]}
+    assert by_key["8"]["total"] == 90.0 and by_key["8"]["categories"] == [("Marketing & Advertising", 90.0)]
+    assert by_key["18"]["total"] == 20.0
+    assert report["unassigned"] == [("Plants", 7.0)]
+    assert report["uncategorized"] == 5.0
+    assert report["total"] == 122.0  # 2025 expense excluded
+
+
+def test_tax_report_excludes_non_business_kinds(tmp_path):
+    conn = _seed_tax(tmp_path)
+    conn.execute("UPDATE expenses SET kind='personal' WHERE description='Acuity'")
+    assert db.tax_report(conn, "2026")["total"] == 102.0
+
+
+def test_csv_has_summary_then_detail(tmp_path):
+    from pilates_tool import tax_export
+    text = tax_export.to_csv(db.tax_report(_seed_tax(tmp_path), "2026")).decode("utf-8-sig")
+    assert text.index("SUMMARY BY SCHEDULE C LINE") < text.index("DETAIL BY CATEGORY")
+    assert "8,Advertising,90.00" in text
+    assert "8,Advertising,Marketing & Advertising,90.00" in text
+    assert ",TOTAL EXPENSES,122.00" in text
+
+
+def test_tax_page_and_downloads(tmp_path):
+    _seed_tax(tmp_path)
+    client = create_app(tmp_path / "t.db").test_client()
+    page = client.get("/tax?year=2026")
+    assert page.status_code == 200 and b"Advertising" in page.data
+    csv_resp = client.get("/tax/export?year=2026&format=csv")
+    assert csv_resp.mimetype == "text/csv" and "schedule-c-expenses-2026.csv" in csv_resp.headers["Content-Disposition"]
+    pdf_resp = client.get("/tax/export?year=2026&format=pdf")
+    assert pdf_resp.mimetype == "application/pdf" and pdf_resp.data.startswith(b"%PDF")
+    assert client.get("/tax/export?year=2026&format=xls", follow_redirects=True).status_code == 200
+
+
+def test_pdf_survives_non_latin_category(tmp_path):
+    from pilates_tool import tax_export
+    conn = db.connect(tmp_path / "t.db")
+    db.add_category(conn, "Café — “supplies” 日本")
+    db.add_expense(conn, "2026-01-01", "x", 3.0, "Café — “supplies” 日本")
+    assert tax_export.to_pdf(db.tax_report(conn, "2026")).startswith(b"%PDF")
+
+
+def test_save_tax_lines(tmp_path):
+    app = create_app(tmp_path / "t.db")
+    client = app.test_client()
+    client.get("/")  # creates the database
+    client.post("/tax/lines", data={"category": ["Insurance", "Other"], "tax_line": ["27a", ""]})
+    lines = {c["name"]: c["tax_line"] for c in db.category_tax_lines(db.connect(tmp_path / "t.db"))}
+    assert lines["Insurance"] == "27a" and lines["Other"] is None
+
+
+def test_deposit_label_from_older_database_becomes_revenue(tmp_path):
+    conn = db.connect(tmp_path / "t.db")
+    db.add_expense(conn, "2026-11-01", "STRIPE TRANSFER", -200.0)
+    conn.execute("UPDATE expenses SET kind='deposit'")
+    conn.commit()
+    conn.close()
+    conn = db.connect(tmp_path / "t.db")
+    assert conn.execute("SELECT kind FROM expenses").fetchone()[0] == "revenue"
+    assert "deposit" not in db.KINDS
+
+
+def _seed_profit(tmp_path):
+    conn = db.connect(tmp_path / "t.db")
+    db.add_expense(conn, "2026-10-05", "STRIPE TRANSFER", -300.0)   # credit: stored negative
+    db.add_expense(conn, "2026-10-20", "Rent", 100.0, "Rent & Studio")
+    db.add_expense(conn, "2026-11-03", "CLIENT PAYMENT", 50.0)      # marked revenue even though positive
+    db.add_expense(conn, "2026-11-04", "Acuity", 200.0, "Software & Subscriptions")
+    db.add_expense(conn, "2026-11-05", "FROM KATIE", -999.0)
+    db.add_expense(conn, "2025-12-01", "Last year", 5.0, "Supplies")
+    conn.execute("UPDATE expenses SET kind='revenue' WHERE description IN ('STRIPE TRANSFER', 'CLIENT PAYMENT')")
+    conn.execute("UPDATE expenses SET kind='personal' WHERE description='FROM KATIE'")
+    conn.commit()
+    return conn
+
+
+def test_profit_loss_totals_and_months(tmp_path):
+    pl = db.profit_loss(_seed_profit(tmp_path), "2026")
+    assert [m["month"] for m in pl["months"]] == ["2026-10", "2026-11"]
+    assert pl["months"][0]["revenue"] == 300.0 and pl["months"][0]["net"] == 200.0
+    assert pl["months"][1]["revenue"] == 50.0 and pl["months"][1]["net"] == -150.0
+    assert (pl["revenue"], pl["expenses"], pl["net"]) == (350.0, 300.0, 50.0)
+    assert round(pl["margin"], 1) == 14.3
+    assert pl["best"]["month"] == "2026-10" and pl["latest"]["month"] == "2026-11"
+    assert pl["by_category"][0] == ("Software & Subscriptions", 200.0)
+
+
+def test_profit_page_and_overview_link(tmp_path):
+    _seed_profit(tmp_path)
+    client = create_app(tmp_path / "t.db").test_client()
+    page = client.get("/profit?year=2026").data
+    assert b"$350.00" in page and b"$300.00" in page and b"$50.00" in page
+    assert b"Profit &amp; loss statement" in page
+    assert b"FROM KATIE" not in page and b"$999.00" not in page
+
+
+def test_profit_page_with_no_data(client):
+    page = client.get("/profit").data
+    assert b"Nothing recorded" in page

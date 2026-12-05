@@ -4,7 +4,7 @@
   <h2>Review suggested categories</h2>
   <p class="muted">Charges are grouped by the category the tool thinks fits, based on how you've categorized similar charges before.
      Untick anything that doesn't belong, change the category if needed, then approve the group.
-     Nothing is saved until you approve it. Use <strong>Revenue</strong>, <strong>Deposit</strong> or <strong>Not business</strong> on a line to
+     Nothing is saved until you approve it. Use <strong>Revenue</strong> (deposits and other income) or <strong>Not business</strong> on a line to
      leave it out of your expense totals (for example, client payments or money moved into the account).</p>
 </div>
 
@@ -31,7 +31,6 @@
       <td class="num">{{ e.amount|money }}</td>
       <td class="mark-cell">
         <button type="submit" class="mini" formaction="{{ url_for('mark_expense', expense_id=e.id, kind='revenue') }}">Revenue</button>
-        <button type="submit" class="mini" formaction="{{ url_for('mark_expense', expense_id=e.id, kind='deposit') }}">Deposit</button>
         <button type="submit" class="mini" formaction="{{ url_for('mark_expense', expense_id=e.id, kind='personal') }}">Not business</button>
       </td>
     </tr>
@@ -54,7 +53,6 @@
       <td class="mark-cell">
         <form method="post" class="row-form">
           <button type="submit" class="mini" formaction="{{ url_for('mark_expense', expense_id=e.id, kind='revenue') }}">Revenue</button>
-          <button type="submit" class="mini" formaction="{{ url_for('mark_expense', expense_id=e.id, kind='deposit') }}">Deposit</button>
           <button type="submit" class="mini" formaction="{{ url_for('mark_expense', expense_id=e.id, kind='personal') }}">Not business</button>
         </form>
       </td>

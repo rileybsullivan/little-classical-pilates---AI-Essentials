@@ -1,8 +1,9 @@
 {% extends "base.html" %}
 {% block content %}
 <div class="card">
-  <h2>Excluded items</h2>
-  <p class="muted">Line items you've labeled as revenue, deposits or non-business expenses. They don't count toward your expense totals.
+  <h2>Revenue and non-business items</h2>
+  <p class="muted">Line items you've labeled as <strong>revenue</strong> (deposits and other income, counted on the <a href="{{ url_for('profit') }}">Profit &amp; loss</a> page)
+     or <strong>not a business expense</strong> (like transfers from your own account or card payments, left out of everything).
      Use the label menu to change one, or send it back to your expenses.</p>
   <div class="chips">
     <a class="chip {{ 'active' if not kind }}" href="{{ url_for('excluded_items') }}">All <strong>{{ all_count }}</strong></a>
@@ -34,7 +35,7 @@
       </td>
     </tr>
     {% else %}
-    <tr><td colspan="4" class="muted">Nothing labeled here yet. Use the Revenue, Deposit or Not business buttons on a charge to add one.</td></tr>
+    <tr><td colspan="4" class="muted">Nothing labeled here yet. Use the Revenue or Not business buttons on a charge to add one.</td></tr>
     {% endfor %}
     </tbody>
   </table>

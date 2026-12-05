@@ -18,6 +18,50 @@ DEFAULT_CATEGORIES = [
     "Other",
 ]
 
+# IRS Schedule C (Form 1040) Part II expense lines: (line number, description). Line numbers
+# have been stable for years but can shift; the export tells her to check them against the
+# current form.
+SCHEDULE_C_LINES = [
+    ("8", "Advertising"),
+    ("9", "Car and truck expenses"),
+    ("10", "Commissions and fees"),
+    ("11", "Contract labor"),
+    ("13", "Depreciation and section 179 expense"),
+    ("14", "Employee benefit programs"),
+    ("15", "Insurance (other than health)"),
+    ("16a", "Interest: mortgage"),
+    ("16b", "Interest: other"),
+    ("17", "Legal and professional services"),
+    ("18", "Office expense"),
+    ("19", "Pension and profit-sharing plans"),
+    ("20a", "Rent or lease: vehicles, machinery, equipment"),
+    ("20b", "Rent or lease: other business property"),
+    ("21", "Repairs and maintenance"),
+    ("22", "Supplies"),
+    ("23", "Taxes and licenses"),
+    ("24a", "Travel"),
+    ("24b", "Deductible meals"),
+    ("25", "Utilities"),
+    ("26", "Wages"),
+    ("27a", "Other expenses"),
+]
+TAX_LINE_NAMES = dict(SCHEDULE_C_LINES)
+
+# Starting tax line for each built-in category. She can change any of them on the Tax export page.
+DEFAULT_TAX_LINES = {
+    "Software & Subscriptions": "18",
+    "Payment Processing Fees": "10",
+    "Insurance": "15",
+    "Registered Agent & Legal": "17",
+    "Rent & Studio": "20b",
+    "Equipment": "13",
+    "Supplies": "22",
+    "Marketing & Advertising": "8",
+    "Education & Certification": "27a",
+    "Travel & Meals": "24a",
+    "Other": "27a",
+}
+
 # Vendor keyword -> suggested category. Only used as a suggestion she confirms.
 DEFAULT_RULES = [
     ("stripe", "Payment Processing Fees"),
@@ -31,7 +75,7 @@ DEFAULT_RULES = [
 ]
 
 SCHEMA = """
-CREATE TABLE IF NOT EXISTS categories (name TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS categories (name TEXT PRIMARY KEY, tax_line TEXT);
 CREATE TABLE IF NOT EXISTS imports (batch INTEGER PRIMARY KEY, filename TEXT, imported_at TEXT);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS rules (keyword TEXT PRIMARY KEY, category TEXT NOT NULL);
@@ -43,7 +87,7 @@ CREATE TABLE IF NOT EXISTS expenses (
     category TEXT,                 -- NULL until she categorizes it
     notes TEXT NOT NULL DEFAULT '',
     source TEXT NOT NULL DEFAULT 'manual',
-    kind TEXT,                     -- NULL = business expense; 'deposit' or 'personal' = excluded from totals
+    kind TEXT,                     -- NULL = business expense; 'revenue' = income; 'personal' = ignored
     batch INTEGER                  -- which CSV import added it (NULL = the first import, or manual)
 );
 CREATE INDEX IF NOT EXISTS idx_expenses_date ON expenses(date);
@@ -58,9 +102,15 @@ def connect(path: Path | str | None = None) -> sqlite3.Connection:
     for column, sql_type in (("kind", "TEXT"), ("batch", "INTEGER")):
         if column not in existing:  # databases created before this column existed
             conn.execute(f"ALTER TABLE expenses ADD COLUMN {column} {sql_type}")
+    if "tax_line" not in [r["name"] for r in conn.execute("PRAGMA table_info(categories)")]:
+        conn.execute("ALTER TABLE categories ADD COLUMN tax_line TEXT")  # database from before tax export
+        conn.executemany("UPDATE categories SET tax_line=? WHERE name=?",
+                         [(line, name) for name, line in DEFAULT_TAX_LINES.items()])
+    conn.execute("UPDATE expenses SET kind='revenue' WHERE kind='deposit'")  # deposits now count as revenue
     conn.commit()
     if conn.execute("SELECT COUNT(*) FROM categories").fetchone()[0] == 0:
-        conn.executemany("INSERT INTO categories VALUES (?)", [(c,) for c in DEFAULT_CATEGORIES])
+        conn.executemany("INSERT INTO categories (name, tax_line) VALUES (?, ?)",
+                         [(c, DEFAULT_TAX_LINES.get(c)) for c in DEFAULT_CATEGORIES])
         conn.executemany("INSERT OR IGNORE INTO rules VALUES (?, ?)", DEFAULT_RULES)
         conn.commit()
     return conn
@@ -149,7 +199,54 @@ def categories(conn: sqlite3.Connection) -> list[str]:
 
 
 def add_category(conn: sqlite3.Connection, name: str) -> None:
-    conn.execute("INSERT OR IGNORE INTO categories VALUES (?)", (name.strip(),))
+    conn.execute("INSERT OR IGNORE INTO categories (name) VALUES (?)", (name.strip(),))
+
+
+def category_tax_lines(conn: sqlite3.Connection) -> list[dict]:
+    """Every category with its Schedule C line key (None = not assigned yet)."""
+    return [dict(r) for r in conn.execute("SELECT name, tax_line FROM categories ORDER BY name")]
+
+
+def set_tax_line(conn: sqlite3.Connection, category: str, tax_line: str | None) -> None:
+    if tax_line is not None and tax_line not in TAX_LINE_NAMES:
+        raise ValueError(f"Unknown Schedule C line: {tax_line}")
+    conn.execute("UPDATE categories SET tax_line=? WHERE name=?", (tax_line, category))
+
+
+def tax_years(conn: sqlite3.Connection) -> list[str]:
+    return [r[0] for r in conn.execute(
+        "SELECT DISTINCT substr(date, 1, 4) FROM expenses WHERE kind IS NULL ORDER BY 1 DESC")]
+
+
+def tax_report(conn: sqlite3.Connection, year: str) -> dict:
+    """Business expenses for one calendar year, as spent amounts (refunds reduce them).
+
+    Returns {"year", "lines": [...], "total", "unassigned": [...], "uncategorized"}, where each
+    line is {"key", "name", "total", "categories": [(category, total), ...]}. Categories with no
+    tax line yet are listed in "unassigned" and uncategorized charges in "uncategorized" rather
+    than being guessed onto a line; both are included in "total".
+    """
+    cat_total = {r["category"]: r["total"] for r in conn.execute(
+        "SELECT category, SUM(amount) AS total FROM expenses "
+        "WHERE kind IS NULL AND category IS NOT NULL AND substr(date, 1, 4) = ? GROUP BY category", (year,))}
+    uncategorized = conn.execute(
+        "SELECT COALESCE(SUM(amount), 0) FROM expenses "
+        "WHERE kind IS NULL AND category IS NULL AND substr(date, 1, 4) = ?", (year,)).fetchone()[0]
+    by_line: dict[str, list[tuple[str, float]]] = {}
+    unassigned: list[tuple[str, float]] = []
+    for cat in sorted(cat_total):
+        row = conn.execute("SELECT tax_line FROM categories WHERE name=?", (cat,)).fetchone()
+        key = row["tax_line"] if row else None
+        if key in TAX_LINE_NAMES:
+            by_line.setdefault(key, []).append((cat, cat_total[cat]))
+        else:
+            unassigned.append((cat, cat_total[cat]))
+    lines = [{"key": key, "name": name, "categories": by_line[key],
+              "total": sum(t for _, t in by_line[key])}
+             for key, name in SCHEDULE_C_LINES if key in by_line]
+    total = sum(l["total"] for l in lines) + sum(t for _, t in unassigned) + uncategorized
+    return {"year": year, "lines": lines, "unassigned": unassigned,
+            "uncategorized": uncategorized, "total": total}
 
 
 def uncategorized_count(conn: sqlite3.Connection) -> int:
@@ -157,11 +254,11 @@ def uncategorized_count(conn: sqlite3.Connection) -> int:
         "SELECT COUNT(*) FROM expenses WHERE category IS NULL AND kind IS NULL").fetchone()[0]
 
 
-KINDS = {"deposit": "Deposit", "revenue": "Revenue", "personal": "Not a business expense"}
+KINDS = {"revenue": "Revenue", "personal": "Not a business expense"}
 
 
 def set_kind(conn: sqlite3.Connection, expense_id: int, kind: str | None) -> None:
-    """Mark a line item as a deposit / personal (excluded from totals), or restore it with kind=None."""
+    """Mark a line item as revenue (counts as income) or not business (ignored), or restore it with kind=None."""
     if kind is not None and kind not in KINDS:
         raise ValueError(f"Unknown kind: {kind}")
     conn.execute("UPDATE expenses SET kind=?, category=NULL WHERE id=?", (kind, expense_id))
@@ -246,3 +343,49 @@ def add_expense(conn, date, description, amount, category=None, notes="", source
         (date, description, amount, category or None, notes, source, batch),
     )
     return True
+
+
+def revenue_total(conn: sqlite3.Connection, date_prefix: str) -> float:
+    """Revenue for a month ('2026-11') or year ('2026'). A credit is stored negative, so use the size of each amount."""
+    return conn.execute(
+        "SELECT COALESCE(SUM(ABS(amount)), 0) FROM expenses WHERE kind='revenue' AND date LIKE ?",
+        (date_prefix + "%",)).fetchone()[0]
+
+
+def profit_loss_years(conn: sqlite3.Connection) -> list[str]:
+    return [r[0] for r in conn.execute(
+        "SELECT DISTINCT substr(date, 1, 4) FROM expenses WHERE kind IS NULL OR kind='revenue' ORDER BY 1 DESC")]
+
+
+def profit_loss(conn: sqlite3.Connection, year: str) -> dict:
+    """Revenue, expenses and net income for a calendar year, month by month and in total.
+
+    Expenses are business expenses only (refunds reduce them); 'personal' items are ignored.
+    Months are listed only if they have any revenue or expenses.
+    """
+    revenue = {r["m"]: r["total"] for r in conn.execute(
+        "SELECT substr(date, 1, 7) AS m, SUM(ABS(amount)) AS total FROM expenses "
+        "WHERE kind='revenue' AND substr(date, 1, 4) = ? GROUP BY m", (year,))}
+    expenses = {r["m"]: r["total"] for r in conn.execute(
+        "SELECT substr(date, 1, 7) AS m, SUM(amount) AS total FROM expenses "
+        "WHERE kind IS NULL AND substr(date, 1, 4) = ? GROUP BY m", (year,))}
+    months = [{"month": m, "revenue": revenue.get(m, 0.0), "expenses": expenses.get(m, 0.0),
+               "net": revenue.get(m, 0.0) - expenses.get(m, 0.0)}
+              for m in sorted(set(revenue) | set(expenses))]
+    for m in months:
+        m["margin"] = m["net"] / m["revenue"] * 100 if m["revenue"] else None
+    total_revenue = sum(m["revenue"] for m in months)
+    total_expenses = sum(m["expenses"] for m in months)
+    by_category = [(r["category"], r["total"]) for r in conn.execute(
+        "SELECT COALESCE(category, 'Uncategorized') AS category, SUM(amount) AS total FROM expenses "
+        "WHERE kind IS NULL AND substr(date, 1, 4) = ? GROUP BY 1 ORDER BY total DESC", (year,))]
+    net = total_revenue - total_expenses
+    return {
+        "year": year, "months": months, "revenue": total_revenue, "expenses": total_expenses,
+        "net": net, "margin": net / total_revenue * 100 if total_revenue else None,
+        "by_category": by_category,
+        "latest": months[-1] if months else None,
+        "previous": months[-2] if len(months) > 1 else None,
+        "best": max(months, key=lambda m: m["net"]) if months else None,
+        "average_net": net / len(months) if months else 0.0,
+    }
