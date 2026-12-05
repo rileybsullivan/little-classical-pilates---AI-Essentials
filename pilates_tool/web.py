@@ -106,8 +106,9 @@ def create_app(db_path=None) -> Flask:
         groups, unknown = db.grouped_suggestions(c)
         unknown.sort(key=lambda e: e["id"])
         exp = next((e for e in unknown if e["id"] > after), None) or (unknown[0] if unknown else None)
+        everything = [e for items in groups.values() for e in items] + unknown
         return render_template("categorize.html", exp=exp, unknown=unknown, groups=groups,
-                               categories=db.categories(c))
+                               categories=db.categories(c), why=db.explain_charges(c, everything))
 
     @app.post("/categorize/<int:expense_id>")
     def save_category(expense_id):

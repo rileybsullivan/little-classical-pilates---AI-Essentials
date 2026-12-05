@@ -226,10 +226,9 @@ def merchant_key(description: str) -> str:
     return " ".join(words[:2])
 
 
-def _history(conn: sqlite3.Connection) -> dict[str, str]:
-    """Vendor key -> the category she has used most for it (ties go to the most recent)."""
-    counts: dict[str, dict[str, int]] = {}
-    last: dict[tuple[str, str], int] = {}
+def _history(conn: sqlite3.Connection) -> dict[str, dict[str, tuple[int, int]]]:
+    """Vendor key -> {category: (times she used it, position of the latest use)}."""
+    counts: dict[str, dict[str, tuple[int, int]]] = {}
     rows = conn.execute(
         "SELECT description, category FROM expenses WHERE category IS NOT NULL ORDER BY date, id"
     ).fetchall()
@@ -237,29 +236,82 @@ def _history(conn: sqlite3.Connection) -> dict[str, str]:
         key = merchant_key(row["description"])
         if not key:
             continue
-        counts.setdefault(key, {})
-        counts[key][row["category"]] = counts[key].get(row["category"], 0) + 1
-        last[(key, row["category"])] = i
-    return {
-        key: max(cats, key=lambda c: (cats[c], last[(key, c)]))
-        for key, cats in counts.items()
-    }
+        cats = counts.setdefault(key, {})
+        cats[row["category"]] = (cats.get(row["category"], (0, 0))[0] + 1, i)
+    return counts
 
 
-def suggest_category(conn: sqlite3.Connection, description: str,
-                     history: dict[str, str] | None = None) -> str | None:
-    """Suggest a category: her own past choices for this vendor first, then built-in vendor rules."""
+def _top_category(cats: dict[str, tuple[int, int]]) -> str:
+    """The category she used most (ties go to the most recent)."""
+    return max(cats, key=lambda c: cats[c])
+
+
+def explain_suggestion(conn: sqlite3.Connection, description: str, history=None,
+                       rules: list | None = None) -> dict:
+    """Suggest a category and say why.
+
+    Returns {"category", "source", "confidence", "reason"}. `source` is "history" (her past
+    choices for this vendor), "saved" (a vendor rule she taught the tool), "builtin" (a rule that
+    ships with the tool), or "none". `confidence` is "high", "medium", "low", or None.
+    """
     if history is None:
         history = _history(conn)
-    suggestion = history.get(merchant_key(description))
-    if suggestion:
-        return suggestion
+    key = merchant_key(description)
+    vendor = key.title()
+    cats = history.get(key)
+    if cats:
+        top = _top_category(cats)
+        times = cats[top][0]
+        total = sum(n for n, _ in cats.values())
+        noun = "charge" if total == 1 else "charges"
+        reason = f"You categorized {times} of {total} past {vendor} {noun} as {top}."
+        others = sorted((c for c in cats if c != top), key=lambda c: -cats[c][0])
+        if others:
+            reason += " The others went to " + _join(others) + "."
+        share = times / total
+        if share == 1 and total >= 2:
+            confidence = "high"
+        elif share >= 0.6 or total == 1:
+            confidence = "medium"
+        else:
+            confidence = "low"
+        return {"category": top, "source": "history", "confidence": confidence, "reason": reason}
     desc = description.lower()
-    rules = conn.execute("SELECT keyword, category FROM rules").fetchall()
+    if rules is None:
+        rules = conn.execute("SELECT keyword, category FROM rules").fetchall()
     for rule in sorted(rules, key=lambda r: len(r["keyword"]), reverse=True):
         if rule["keyword"] in desc:
-            return rule["category"]
-    return None
+            category = rule["category"]
+            if (rule["keyword"], category) in DEFAULT_RULES:
+                reason = (f"The description contains “{rule['keyword']}”, "
+                          f"which the tool's built-in rules file under {category}.")
+                return {"category": category, "source": "builtin", "confidence": "medium", "reason": reason}
+            reason = f"You told the tool to file “{rule['keyword']}” charges under {category}."
+            return {"category": category, "source": "saved", "confidence": "high", "reason": reason}
+    if key:
+        reason = f"The tool hasn't seen {vendor} before, and no built-in rule matches it."
+    else:
+        reason = "The description has no vendor name the tool can recognize."
+    return {"category": None, "source": "none", "confidence": None, "reason": reason}
+
+
+def _join(items: list[str]) -> str:
+    """'A', 'A and B', or 'A, B, and C'."""
+    if len(items) <= 2:
+        return " and ".join(items)
+    return ", ".join(items[:-1]) + ", and " + items[-1]
+
+
+def suggest_category(conn: sqlite3.Connection, description: str, history=None) -> str | None:
+    """Suggest a category: her own past choices for this vendor first, then vendor rules."""
+    return explain_suggestion(conn, description, history)["category"]
+
+
+def explain_charges(conn: sqlite3.Connection, expenses) -> dict[int, dict]:
+    """Map each expense id to its suggestion and the reason for it."""
+    history = _history(conn)
+    rules = conn.execute("SELECT keyword, category FROM rules").fetchall()
+    return {e["id"]: explain_suggestion(conn, e["description"], history, rules) for e in expenses}
 
 
 def similar_charges(conn: sqlite3.Connection, expense_id: int, category: str) -> list[sqlite3.Row]:
@@ -297,11 +349,12 @@ def remember_vendor(conn: sqlite3.Connection, description: str, category: str) -
 def grouped_suggestions(conn: sqlite3.Connection) -> tuple[dict[str, list], list]:
     """Group uncategorized expenses by suggested category. Returns (groups, no_suggestion)."""
     history = _history(conn)
+    rules = conn.execute("SELECT keyword, category FROM rules").fetchall()
     groups: dict[str, list] = {}
     unknown = []
     for exp in conn.execute(
             "SELECT * FROM expenses WHERE category IS NULL AND kind IS NULL ORDER BY date DESC, id DESC"):
-        cat = suggest_category(conn, exp["description"], history)
+        cat = explain_suggestion(conn, exp["description"], history, rules)["category"]
         if cat:
             groups.setdefault(cat, []).append(exp)
         else:

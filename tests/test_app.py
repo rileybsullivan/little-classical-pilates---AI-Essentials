@@ -874,3 +874,43 @@ def test_undo_expires(tmp_path):
     assert db.get_undo(conn, now + timedelta(days=db.UNDO_EXPIRY_DAYS - 1)) is not None
     assert db.get_undo(conn, now + timedelta(days=db.UNDO_EXPIRY_DAYS, seconds=1)) is None
     assert conn.execute("SELECT COUNT(*) FROM undo_log").fetchone()[0] == 0  # expired snapshot is deleted
+
+
+# ---- Reasons for suggestions ----
+
+def test_reason_from_history_counts_and_mentions_other_categories(tmp_path):
+    conn = db.connect(tmp_path / "t.db")
+    for desc, cat in [("BALLET SUPPLY 1", "Supplies"), ("BALLET SUPPLY 2", "Supplies"),
+                      ("BALLET SUPPLY 3", "Equipment"), ("BALLET SUPPLY 4", "Marketing & Advertising")]:
+        conn.execute("INSERT INTO expenses (date, description, amount, category) VALUES ('2026-11-01', ?, 5, ?)",
+                     (desc, cat))
+    why = db.explain_suggestion(conn, "BALLET SUPPLY 9")
+    assert why["category"] == "Supplies" and why["source"] == "history" and why["confidence"] == "low"
+    assert "2 of 4" in why["reason"] and "Equipment and Marketing & Advertising" in why["reason"]
+
+
+def test_reason_confidence_is_high_when_history_agrees(tmp_path):
+    conn = db.connect(tmp_path / "t.db")
+    for n in (1, 2):
+        conn.execute("INSERT INTO expenses (date, description, amount, category) VALUES ('2026-11-01', ?, 5, 'Supplies')",
+                     (f"BALLET SUPPLY {n}",))
+    assert db.explain_suggestion(conn, "BALLET SUPPLY 7")["confidence"] == "high"
+
+
+def test_reason_for_builtin_saved_and_unknown(tmp_path):
+    conn = db.connect(tmp_path / "t.db")
+    builtin = db.explain_suggestion(conn, "STRIPE TRANSFER")
+    assert builtin["source"] == "builtin" and "stripe" in builtin["reason"]
+    db.remember_vendor(conn, "YOGA MATS CO 55", "Equipment")
+    saved = db.explain_suggestion(conn, "YOGA MATS CO 99")
+    assert saved["source"] == "saved" and saved["category"] == "Equipment" and "You told the tool" in saved["reason"]
+    none = db.explain_suggestion(conn, "MYSTERY VENDOR")
+    assert none["category"] is None and none["source"] == "none" and "Mystery Vendor" in none["reason"]
+
+
+def test_categorize_page_shows_reasons(client):
+    client.post("/add", data={"date": "2026-11-01", "description": "ACUITY SCHEDULING", "amount": "20"})
+    client.post("/add", data={"date": "2026-11-02", "description": "MYSTERY VENDOR", "amount": "30"})
+    page = client.get("/categorize").data.decode()
+    assert "built-in rules file under Software" in page
+    assert "hasn&#39;t seen Mystery Vendor before" in page

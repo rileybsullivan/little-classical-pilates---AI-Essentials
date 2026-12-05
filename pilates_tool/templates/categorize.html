@@ -20,6 +20,7 @@
   <div class="muted">What was this charge for? ({{ unknown|length }} left)</div>
   <div class="charge-desc">{{ exp.description }}</div>
   <div class="charge-meta">{{ exp.date }} &middot; <strong>{{ exp.amount|money }}</strong></div>
+  <p class="why muted small">{{ why[exp.id].reason }}</p>
 
   <form method="post" action="{{ url_for('save_category', expense_id=exp.id) }}">
     <div class="choices">
@@ -111,7 +112,13 @@
     <tr>
       <td class="check-cell"><input type="checkbox" name="ids" value="{{ e.id }}" checked></td>
       <td>{{ e.date }}</td>
-      <td>{{ e.description }}</td>
+      <td>{{ e.description }}
+        {% set w = why[e.id] %}
+        <div class="why muted small">
+          {% if w.confidence %}<span class="conf conf-{{ w.confidence }}">{{ {'high': 'Confident', 'medium': 'Fairly sure', 'low': 'Double-check'}[w.confidence] }}</span>{% endif %}
+          {{ w.reason }}
+        </div>
+      </td>
       <td class="num">{{ e.amount|money }}</td>
       <td class="mark-cell">
         <button type="submit" class="mini" formaction="{{ url_for('mark_expense', expense_id=e.id, kind='revenue') }}">Revenue</button>
