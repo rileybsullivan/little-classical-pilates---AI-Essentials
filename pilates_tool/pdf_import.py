@@ -93,6 +93,32 @@ def _parse_date(text: str, year: int, close_month: int | None) -> date | None:
     return None
 
 
+_START_RE = re.compile(rf"^\s*(?P<d>{_DATE})\*?\s+(?P<desc>\S.*)$", re.I)
+_AMOUNT_ONLY_RE = re.compile(rf"^\s*(?P<m>{_MONEY})\s*\W?\s*$", re.I)
+
+
+def _parse_multiline(text, year, close_month):
+    """Statements (e.g. Amex) that print date + merchant on one line, detail lines, then the amount alone."""
+    rows = []
+    pending = None
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        m = _START_RE.match(line)
+        if m and not MONEY_RE.search(m["desc"]):
+            d = _parse_date(m["d"], year, close_month)
+            pending = (d.isoformat(), scrub(m["desc"].replace("⧫", ""))) if d else None
+            continue
+        a = _AMOUNT_ONLY_RE.match(line)
+        if a and pending:
+            d, desc = pending
+            pending = None
+            if re.search(r"[A-Za-z]", desc) and not SKIP_DESC.search(desc):
+                rows.append((d, desc, _money(a["m"]), None))
+    return rows
+
+
 def extract_text(data: bytes) -> str:
     try:
         from pypdf import PdfReader
@@ -103,7 +129,8 @@ def extract_text(data: bytes) -> str:
         reader = PdfReader(io.BytesIO(data))
         if reader.is_encrypted and not reader.decrypt(""):
             raise CsvError("That PDF is password protected. Remove the password and try again.")
-        return "\n".join((p.extract_text(extraction_mode="layout") or "") for p in reader.pages)
+        # Layout mode keeps columns on one line, but returns nothing for some PDFs (e.g. Amex), so fall back.
+        return "\n".join((p.extract_text(extraction_mode="layout") or p.extract_text() or "") for p in reader.pages)
     except PdfReadError as e:
         raise CsvError(f"That doesn't look like a valid PDF ({e}).") from e
 
@@ -142,6 +169,8 @@ def parse(data: bytes, purchases_are: str = "auto") -> list[tuple[str, str, floa
         amounts = MONEY_RE.findall(m["money"])
         rows.append((d.isoformat(), desc, _money(amounts[0]), section))  # 2nd amount, if any, is a running balance
 
+    if not rows:
+        rows = _parse_multiline(text, year, close_month)
     if not rows:
         raise CsvError("Couldn't find any transactions in that PDF. Try the CSV download from your bank instead.")
 

@@ -127,6 +127,20 @@ def create_app(db_path=None) -> Flask:
         flash(f"Categorized {len(ids)} charge(s) as {category}.")
         return redirect(url_for("review"))
 
+    @app.post("/review/mark")
+    def mark_selected():
+        c = conn()
+        kind = request.args.get("kind")
+        ids = [int(i) for i in request.form.getlist("ids")]
+        if kind not in db.KINDS or not ids:
+            flash("Nothing was changed. Tick at least one charge first.")
+            return redirect(url_for("review"))
+        for i in ids:
+            db.set_kind(c, i, kind)
+        c.commit()
+        flash(f"Marked {len(ids)} charge(s) as " + ("revenue." if kind == "revenue" else "not business."))
+        return redirect(url_for("review"))
+
     @app.route("/expenses")
     def expenses():
         c = conn()
@@ -248,8 +262,7 @@ def create_app(db_path=None) -> Flask:
                 return redirect(url_for("import_csv"))
             c = conn()
             batch = db.next_batch(c)
-            added = sum(db.add_expense(c, d, desc, amt, source="card-import", batch=batch)
-                        for d, desc, amt in parsed)
+            added = db.add_imported(c, parsed, "card-import", batch)
             if added:
                 db.record_import(c, batch, "Statement PDF" if is_pdf else upload.filename, datetime.now().strftime("%Y-%m-%d %H:%M"))
             c.commit()

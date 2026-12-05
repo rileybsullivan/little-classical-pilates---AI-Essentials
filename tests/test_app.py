@@ -399,3 +399,54 @@ def test_pdf_ignores_daily_ledger_balances():
     # Even with no heading, a "row" with no merchant text is not a charge.
     bare = _statement_pdf(["Statement Period 11/01/2026 to 11/30/2026", "11/05/26 STRIPE FEE 12.50", "11/24 233.10 11/27 208.10"])
     assert pdf_import.parse(bare) == [("2026-11-05", "STRIPE FEE", 12.5)]
+
+
+def test_pdf_multiline_card_statement_amex_style():
+    from pilates_tool import pdf_import
+    data = _statement_pdf([
+        "Closing Date 07/24/26",
+        "Payments",
+        "07/09/26* MOBILE PAYMENT - THANK YOU",
+        "-$915.84",
+        "New Charges",
+        "06/25/26 ACUITY SCHEDULING SAN FRANCISCO CA",
+        "+14155551234",
+        "$30.00 *",
+        "07/02/26 NACAMS INSURANCE CHICAGO IL",
+        "Account 123456789012345",
+        "$1,090.50 *",
+    ])
+    assert pdf_import.parse(data) == [("2026-07-09", "MOBILE PAYMENT - THANK YOU", -915.84),
+                                      ("2026-06-25", "ACUITY SCHEDULING SAN FRANCISCO CA", 30.0),
+                                      ("2026-07-02", "NACAMS INSURANCE CHICAGO IL", 1090.5)]
+
+
+def test_identical_charges_in_one_file_are_all_kept_but_reupload_adds_nothing(client):
+    body = (b"Date,Description,Amount\n07/09/2026,PARKING,2.20\n07/09/2026,PARKING,2.20\n"
+            b"07/09/2026,PARKING,2.20\n07/10/2026,COFFEE,4.00\n")
+    def upload():
+        return client.post("/import", data={"file": (BytesIO(body), "c.csv"), "purchases_are": "positive"},
+                           content_type="multipart/form-data", follow_redirects=True).data
+    assert b"Imported 4 new" in upload()
+    assert b"Imported 0 new" in upload() or b"skipped 4 duplicate" in upload()
+
+
+
+
+def test_bulk_mark_selected_as_revenue_and_personal(client):
+    import re
+    body = (b"Date,Description,Amount\n11/01/2026,CLIENT A,300\n11/02/2026,CLIENT B,200\n"
+            b"11/03/2026,MOVE TO SAVINGS,500\n11/04/2026,ACUITY,30\n")
+    client.post("/import", data={"file": (BytesIO(body), "c.csv"), "purchases_are": "positive"},
+                content_type="multipart/form-data")
+    page = client.get("/review").data.decode()
+    assert "Selected" in page
+    ids = [int(x) for x in re.findall(r'name="ids" value="(\d+)"', page)]
+    assert len(ids) == 4
+    r = client.post("/review/mark?kind=revenue", data={"ids": ids[:2]}, follow_redirects=True)
+    assert b"Marked 2 charge(s) as revenue" in r.data
+    r = client.post("/review/mark?kind=personal", data={"ids": ids[2:3]}, follow_redirects=True)
+    assert b"Marked 1 charge(s) as not business" in r.data
+    left = re.findall(r'name="ids" value="(\d+)"', client.get("/review").data.decode())
+    assert [int(x) for x in left] == ids[3:]
+    assert b"Nothing was changed" in client.post("/review/mark?kind=revenue", data={}, follow_redirects=True).data

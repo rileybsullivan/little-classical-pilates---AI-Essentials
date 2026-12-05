@@ -1,5 +1,6 @@
 import re
 import sqlite3
+from collections import Counter
 from pathlib import Path
 
 DB_PATH = Path(__file__).resolve().parent.parent / "expenses.db"
@@ -329,9 +330,9 @@ def delete_import(conn: sqlite3.Connection, batch: int) -> int:
 
 
 def add_expense(conn, date, description, amount, category=None, notes="", source="manual",
-                batch=None) -> bool:
+                batch=None, skip_duplicates=True) -> bool:
     """Insert an expense. Imported rows that already exist (same date/description/amount/source) are skipped."""
-    if source != "manual":
+    if source != "manual" and skip_duplicates:
         dup = conn.execute(
             "SELECT 1 FROM expenses WHERE date=? AND description=? AND amount=? AND source=?",
             (date, description, amount, source),
@@ -343,6 +344,22 @@ def add_expense(conn, date, description, amount, category=None, notes="", source
         (date, description, amount, category or None, notes, source, batch),
     )
     return True
+
+
+def add_imported(conn, rows, source, batch) -> int:
+    """Insert imported (date, description, amount) rows and return how many were new.
+
+    Identical rows within one file are real, separate charges, so for each distinct row we add only the
+    shortfall between how many the file has and how many are already saved (re-uploads add nothing).
+    """
+    added = 0
+    for (date, desc, amt), n in Counter(rows).items():
+        have = conn.execute(
+            "SELECT COUNT(*) FROM expenses WHERE date=? AND description=? AND amount=? AND source=?",
+            (date, desc, amt, source)).fetchone()[0]
+        for _ in range(max(0, n - have)):
+            added += add_expense(conn, date, desc, amt, source=source, batch=batch, skip_duplicates=False)
+    return added
 
 
 def revenue_total(conn: sqlite3.Connection, date_prefix: str) -> float:

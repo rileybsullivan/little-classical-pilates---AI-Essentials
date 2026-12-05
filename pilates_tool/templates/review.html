@@ -19,9 +19,16 @@
       </label>
       <span class="muted">{{ items|length }} charge{{ '' if items|length == 1 else 's' }} &middot; {{ items|sum(attribute='amount')|money }}</span>
     </div>
-    <button type="submit">Approve selected</button>
+    <div class="group-actions">
+      <button type="submit">Approve selected</button>
+      <button type="submit" class="mini" formaction="{{ url_for('mark_selected', kind='revenue') }}"
+              onclick="return confirmBulk(this.form, 'revenue')">Selected &rarr; Revenue</button>
+      <button type="submit" class="mini" formaction="{{ url_for('mark_selected', kind='personal') }}"
+              onclick="return confirmBulk(this.form, 'not business')">Selected &rarr; Not business</button>
+    </div>
   </div>
   <table>
+    <thead><tr><th class="check-cell"><input type="checkbox" checked title="Select all / none" onchange="toggleAll(this)"></th><th colspan="4"></th></tr></thead>
     <tbody>
     {% for e in items %}
     <tr>
@@ -45,24 +52,43 @@
   <h2>No suggestion yet</h2>
   <p class="muted">{{ unknown|length }} charge{{ '' if unknown|length == 1 else 's' }} the tool hasn't seen before.
      Categorize them once and similar charges will be suggested next time.</p>
+  <form method="post" action="{{ url_for('mark_selected') }}">
   <table>
+    <thead><tr><th class="check-cell"><input type="checkbox" title="Select all / none" onchange="toggleAll(this)"></th>
+      <th colspan="2" class="muted small">Tick several, then mark them together</th>
+      <th class="num"></th>
+      <th class="mark-cell">
+        <button type="submit" class="mini" formaction="{{ url_for('mark_selected', kind='revenue') }}" onclick="return confirmBulk(this.form, 'revenue')">Selected &rarr; Revenue</button>
+        <button type="submit" class="mini" formaction="{{ url_for('mark_selected', kind='personal') }}" onclick="return confirmBulk(this.form, 'not business')">Selected &rarr; Not business</button>
+      </th></tr></thead>
     <tbody>
     {% for e in unknown %}
     <tr>
+      <td class="check-cell"><input type="checkbox" name="ids" value="{{ e.id }}"></td>
       <td>{{ e.date }}</td><td>{{ e.description }}</td><td class="num">{{ e.amount|money }}</td>
       <td class="mark-cell">
-        <form method="post" class="row-form">
-          <button type="submit" class="mini" formaction="{{ url_for('mark_expense', expense_id=e.id, kind='revenue') }}">Revenue</button>
-          <button type="submit" class="mini" formaction="{{ url_for('mark_expense', expense_id=e.id, kind='personal') }}">Not business</button>
-        </form>
+        <button type="submit" class="mini" formaction="{{ url_for('mark_expense', expense_id=e.id, kind='revenue') }}">Revenue</button>
+        <button type="submit" class="mini" formaction="{{ url_for('mark_expense', expense_id=e.id, kind='personal') }}">Not business</button>
       </td>
     </tr>
     {% endfor %}
     </tbody>
   </table>
+  </form>
   <div class="actions"><a class="button" href="{{ url_for('categorize') }}">Categorize these one at a time</a></div>
 </div>
 {% endif %}
+
+<script>
+function toggleAll(box) {
+  box.closest('form').querySelectorAll('input[name=ids]').forEach(function (c) { c.checked = box.checked; });
+}
+function confirmBulk(form, label) {
+  var n = form.querySelectorAll('input[name=ids]:checked').length;
+  if (!n) { alert('Tick at least one charge first.'); return false; }
+  return confirm('Mark ' + n + ' selected charge' + (n == 1 ? '' : 's') + ' as ' + label + '?');
+}
+</script>
 
 {% if not groups and not unknown %}
 <div class="card big center">
