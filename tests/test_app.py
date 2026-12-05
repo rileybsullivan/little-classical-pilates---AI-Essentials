@@ -335,3 +335,49 @@ def test_profit_page_and_overview_link(tmp_path):
 def test_profit_page_with_no_data(client):
     page = client.get("/profit").data
     assert b"Nothing recorded" in page
+
+
+from io import BytesIO
+
+
+def _statement_pdf(lines):
+    from fpdf import FPDF
+    pdf = FPDF()
+    pdf.add_page()
+    pdf.set_font("Courier", size=9)
+    for ln in lines:
+        pdf.cell(0, 5, ln, new_x="LMARGIN", new_y="NEXT")
+    return bytes(pdf.output())
+
+
+def test_pdf_card_statement_omits_pii():
+    from pilates_tool import pdf_import
+    data = _statement_pdf([
+        "JANE Q CUSTOMER  123 Main St  Account Number: 4111 1111 1111 1234",
+        "Statement Period 11/05/2026 - 12/04/2026",
+        "Payments and Other Credits",
+        "11/20 Payment Thank You 100.00CR",
+        "Purchases",
+        "11/12 11/13 ACUITY SCHEDULING ACCT 4111111111111234 30.00",
+        "12/01 12/02 NACAMS INSURANCE jane@example.com 1,090.50",
+    ])
+    rows = pdf_import.parse(data)
+    assert rows == [("2026-11-20", "Payment Thank You", -100.0),
+                    ("2026-11-12", "ACUITY SCHEDULING", 30.0),
+                    ("2026-12-01", "NACAMS INSURANCE", 1090.5)]
+    assert all("4111" not in d and "@" not in d for _, d, _ in rows)
+
+
+def test_pdf_bank_statement_with_balance_column(client):
+    data = _statement_pdf([
+        "Statement Period 11/01/2026 to 11/30/2026   Acct ending 6789",
+        "Deposits",
+        "11/03/2026 ZELLE FROM KATIE 500.00 1,500.00",
+        "Withdrawals",
+        "11/05/2026 STRIPE FEE 12.50 1,487.50",
+    ])
+    r = client.post("/import", data={"file": (BytesIO(data), "stmt-6789.pdf")}, content_type="multipart/form-data",
+                    follow_redirects=True)
+    assert b"Imported 2 new" in r.data
+    page = client.get("/import").data
+    assert b"6789" not in page and b"Statement PDF" in page

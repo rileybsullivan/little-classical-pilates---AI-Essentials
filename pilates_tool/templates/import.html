@@ -2,10 +2,10 @@
 {% block content %}
 <div class="card">
   <h2>Import new charges</h2>
-  <p class="muted">Download recent transactions as a CSV from your business credit card's website, then upload it here.
+  <p class="muted">Download recent transactions as a CSV, or a bank / credit card statement as a PDF, then upload it here. For PDFs only the date, description and amount of each transaction are read; account numbers and other personal details are never saved (the PDF itself isn't kept either).
      Charges you've already imported are skipped, and each new one is added to your categorize list.</p>
   <form method="post" enctype="multipart/form-data" class="stack">
-    <label>CSV file <input type="file" name="file" accept=".csv,text/csv" required></label>
+    <label>CSV or PDF file <input type="file" name="file" accept=".csv,text/csv,.pdf,application/pdf" required></label>
     <label>In this file, purchases are shown as
       <select name="purchases_are">
         <option value="auto">Not sure (detect automatically)</option>

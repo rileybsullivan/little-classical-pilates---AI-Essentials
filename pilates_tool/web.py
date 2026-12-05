@@ -3,7 +3,7 @@ from datetime import date, datetime
 from flask import Flask, Response, flash, g, redirect, render_template, request, url_for
 from jinja2 import pass_context
 
-from . import csv_import, db, tax_export
+from . import csv_import, db, pdf_import, tax_export
 
 
 def create_app(db_path=None) -> Flask:
@@ -233,11 +233,16 @@ def create_app(db_path=None) -> Flask:
         if request.method == "POST":
             upload = request.files.get("file")
             if not upload or not upload.filename:
-                flash("Choose a CSV file first.")
+                flash("Choose a CSV or PDF file first.")
                 return redirect(url_for("import_csv"))
             try:
-                text = upload.read().decode("utf-8-sig", errors="replace")
-                parsed = csv_import.parse(text, request.form.get("purchases_are", "auto"))
+                purchases_are = request.form.get("purchases_are", "auto")
+                body = upload.read()
+                is_pdf = upload.filename.lower().endswith(".pdf") or body.lstrip()[:5] == b"%PDF-"
+                if is_pdf:
+                    parsed = pdf_import.parse(body, purchases_are)
+                else:
+                    parsed = csv_import.parse(body.decode("utf-8-sig", errors="replace"), purchases_are)
             except (csv_import.CsvError, ValueError) as e:
                 flash(f"Couldn't read that file: {e}")
                 return redirect(url_for("import_csv"))
@@ -246,7 +251,7 @@ def create_app(db_path=None) -> Flask:
             added = sum(db.add_expense(c, d, desc, amt, source="card-import", batch=batch)
                         for d, desc, amt in parsed)
             if added:
-                db.record_import(c, batch, upload.filename, datetime.now().strftime("%Y-%m-%d %H:%M"))
+                db.record_import(c, batch, "Statement PDF" if is_pdf else upload.filename, datetime.now().strftime("%Y-%m-%d %H:%M"))
             c.commit()
             skipped = len(parsed) - added
             flash(f"Imported {added} new charge(s)" + (f", skipped {skipped} duplicate(s)." if skipped else "."))
