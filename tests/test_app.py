@@ -381,3 +381,21 @@ def test_pdf_bank_statement_with_balance_column(client):
     assert b"Imported 2 new" in r.data
     page = client.get("/import").data
     assert b"6789" not in page and b"Statement PDF" in page
+
+
+def test_pdf_ignores_daily_ledger_balances():
+    from pilates_tool import pdf_import
+    data = _statement_pdf([
+        "Statement Period 11/01/2026 to 11/30/2026",
+        "Deposits and other credits",
+        "11/03/26 ZELLE FROM KATIE 500.00",
+        "Withdrawals and other debits - continued",
+        "11/05/26 STRIPE FEE 12.50",
+        "Daily ledger balances",
+        "Date Balance ($) Date Balance ($)",
+        "11/24 233.10 11/27 208.10",
+    ])
+    assert pdf_import.parse(data) == [("2026-11-03", "ZELLE FROM KATIE", -500.0), ("2026-11-05", "STRIPE FEE", 12.5)]
+    # Even with no heading, a "row" with no merchant text is not a charge.
+    bare = _statement_pdf(["Statement Period 11/01/2026 to 11/30/2026", "11/05/26 STRIPE FEE 12.50", "11/24 233.10 11/27 208.10"])
+    assert pdf_import.parse(bare) == [("2026-11-05", "STRIPE FEE", 12.5)]

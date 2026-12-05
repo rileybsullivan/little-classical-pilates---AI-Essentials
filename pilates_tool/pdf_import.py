@@ -30,6 +30,8 @@ SPEND_HEADS = re.compile(
     r"^\s*(purchases?( and (other )?(debits|adjustments))?|(other )?(withdrawals|debits)( and (other )?(subtractions|debits))?|"
     r"checks?( paid)?|electronic (withdrawals|payments)|atm (and|&) debit card withdrawals|fees( charged)?|"
     r"subtractions|interest charged|cash advances)\s*:?\s*$", re.I)
+# Balance tables (e.g. Bank of America's "Daily ledger balances") look like dated amounts but aren't charges.
+BALANCE_HEADS = re.compile(r"daily (ledger |ending )?balances?|balance summary", re.I)
 SKIP_DESC = re.compile(r"beginning balance|ending balance|previous balance|new balance|total |balance forward|"
                        r"statement (period|date)|payment due|minimum payment|credit limit|available credit", re.I)
 
@@ -120,6 +122,10 @@ def parse(data: bytes, purchases_are: str = "auto") -> list[tuple[str, str, floa
         line = re.sub(r"\s{2,}", "  ", raw.strip())
         if not line:
             continue
+        line = re.sub(r"\s*[-(]?\s*continued\)?\s*$", "", line, flags=re.I)  # "Deposits ... - continued"
+        if BALANCE_HEADS.search(line) and not LINE_RE.match(re.sub(r"\s{2,}", " ", line)):
+            section = "skip"
+            continue
         if CREDIT_HEADS.match(line):
             section = "credit"
             continue
@@ -127,11 +133,11 @@ def parse(data: bytes, purchases_are: str = "auto") -> list[tuple[str, str, floa
             section = "spend"
             continue
         m = LINE_RE.match(re.sub(r"\s{2,}", " ", line))
-        if not m:
+        if not m or section == "skip":
             continue
         d = _parse_date(m["d1"], year, close_month)
         desc = scrub(m["desc"])
-        if not d or not desc or SKIP_DESC.search(desc):
+        if not d or not re.search(r"[A-Za-z]", desc) or SKIP_DESC.search(desc):
             continue
         amounts = MONEY_RE.findall(m["money"])
         rows.append((d.isoformat(), desc, _money(amounts[0]), section))  # 2nd amount, if any, is a running balance
