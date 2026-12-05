@@ -37,7 +37,7 @@
   </a>
   {% endfor %}
   {% else %}
-  <p class="muted">No expenses this month yet. <a href="{{ url_for('import_csv') }}">Import charges</a> or <a href="{{ url_for('add') }}">add one</a>.</p>
+  <p class="muted">No expenses yet this month.</p>
   {% endif %}
 </div>
 
@@ -75,7 +75,7 @@
   </a>
   {% endfor %}
   {% else %}
-  <p class="muted">No expenses in {{ year }} yet.</p>
+  <p class="muted">No expenses yet in {{ year }}.</p>
   {% endif %}
 </div>
 {% endblock %}

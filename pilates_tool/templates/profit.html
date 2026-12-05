@@ -26,10 +26,10 @@
   </ul>
   {% if not pl.revenue %}
   <p class="muted">No revenue recorded in {{ year }} yet. Click <strong>Revenue</strong> on each deposit under
-    <a href="{{ url_for('review') }}">Review suggestions</a> or <a href="{{ url_for('expenses') }}">All expenses</a> so it counts here.</p>
+    <a href="{{ url_for('categorize') }}">Categorize</a> or <a href="{{ url_for('expenses') }}">Expense Log</a> so it counts here.</p>
   {% endif %}
   {% else %}
-  <p class="muted">Nothing recorded for {{ year }} yet. <a href="{{ url_for('import_csv') }}">Import charges</a> to get started.</p>
+  <p class="muted">Nothing recorded for {{ year }} yet. <a href="{{ url_for('import_csv') }}">Import statements</a> to get started.</p>
   {% endif %}
 </div>
 

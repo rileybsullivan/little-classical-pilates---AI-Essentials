@@ -1,22 +1,30 @@
 {% extends "base.html" %}
 {% block content %}
-{% if not exp %}
+{% if not exp and not groups %}
 <div class="card big center">
   <h2>All caught up 🎉</h2>
   <p class="muted">Every charge has a category.</p>
 </div>
 {% else %}
+
+<div class="card">
+  <h2>Needs your help</h2>
+  <p class="muted">Charges the tool hasn't seen before and isn't sure about. Categorize them once and similar charges will be suggested next time.
+     Use <strong>Revenue</strong> (deposits and other income) or <strong>Not business</strong> to leave a charge out of your expense totals
+     (for example, client payments or money moved into the account).</p>
+</div>
+
+{% if exp %}
 <div class="card big">
-  <div class="muted">What was this charge for? ({{ pending }} left)</div>
+  <div class="muted">What was this charge for? ({{ unknown|length }} left)</div>
   <div class="charge-desc">{{ exp.description }}</div>
   <div class="charge-meta">{{ exp.date }} &middot; <strong>{{ exp.amount|money }}</strong></div>
-  {% if suggestion %}<div class="suggest">Suggested: <strong>{{ suggestion }}</strong></div>{% endif %}
 
   <form method="post" action="{{ url_for('save_category', expense_id=exp.id) }}">
     <div class="choices">
       {% for c in categories %}
-      <label class="choice {{ 'suggested' if c == suggestion }}">
-        <input type="radio" name="category" value="{{ c }}" {{ 'checked' if c == suggestion }}> {{ c }}
+      <label class="choice">
+        <input type="radio" name="category" value="{{ c }}"> {{ c }}
       </label>
       {% endfor %}
     </div>
@@ -33,5 +41,98 @@
     </div>
   </form>
 </div>
+
+{% if unknown|length > 1 %}
+<details class="card">
+  <summary>See all {{ unknown|length }} of these at once</summary>
+  <form method="post" action="{{ url_for('mark_selected') }}">
+  <table>
+    <thead><tr><th class="check-cell"><input type="checkbox" title="Select all / none" onchange="toggleAll(this)"></th>
+      <th colspan="2" class="muted small">Tick several, then mark them together</th>
+      <th class="num"></th>
+      <th class="mark-cell">
+        <button type="submit" class="mini" formaction="{{ url_for('mark_selected', kind='revenue') }}" onclick="return confirmBulk(this.form, 'revenue')">Selected &rarr; Revenue</button>
+        <button type="submit" class="mini" formaction="{{ url_for('mark_selected', kind='personal') }}" onclick="return confirmBulk(this.form, 'not business')">Selected &rarr; Not business</button>
+      </th></tr></thead>
+    <tbody>
+    {% for e in unknown %}
+    <tr>
+      <td class="check-cell"><input type="checkbox" name="ids" value="{{ e.id }}"></td>
+      <td>{{ e.date }}</td><td>{{ e.description }}</td><td class="num">{{ e.amount|money }}</td>
+      <td class="mark-cell">
+        <button type="submit" class="mini" formaction="{{ url_for('mark_expense', expense_id=e.id, kind='revenue') }}">Revenue</button>
+        <button type="submit" class="mini" formaction="{{ url_for('mark_expense', expense_id=e.id, kind='personal') }}">Not business</button>
+      </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </form>
+</details>
+{% endif %}
+{% else %}
+<div class="card center">
+  <p class="muted">Nothing here. The tool has a suggestion for every uncategorized charge.</p>
+</div>
+{% endif %}
+
+{% if groups %}
+<div class="card">
+  <h2>Suggested categories</h2>
+  <p class="muted">Charges are grouped by the category the tool thinks fits, based on how you've categorized similar charges before.
+     Untick anything that doesn't belong, change the category if needed, then approve the group.
+     Nothing is saved until you approve it.</p>
+</div>
+
+{% for category, items in groups.items() %}
+<form method="post" action="{{ url_for('approve_group') }}" class="card">
+  <div class="group-head">
+    <div>
+      <label class="inline-label">Category
+        <select name="category">
+          {% for c in categories %}<option value="{{ c }}" {{ 'selected' if c == category }}>{{ c }}</option>{% endfor %}
+        </select>
+      </label>
+      <span class="muted">{{ items|length }} charge{{ '' if items|length == 1 else 's' }} &middot; {{ items|sum(attribute='amount')|money }}</span>
+    </div>
+    <div class="group-actions">
+      <button type="submit">Approve selected</button>
+      <button type="submit" class="mini" formaction="{{ url_for('mark_selected', kind='revenue') }}"
+              onclick="return confirmBulk(this.form, 'revenue')">Selected &rarr; Revenue</button>
+      <button type="submit" class="mini" formaction="{{ url_for('mark_selected', kind='personal') }}"
+              onclick="return confirmBulk(this.form, 'not business')">Selected &rarr; Not business</button>
+    </div>
+  </div>
+  <table>
+    <thead><tr><th class="check-cell"><input type="checkbox" checked title="Select all / none" onchange="toggleAll(this)"></th><th colspan="4"></th></tr></thead>
+    <tbody>
+    {% for e in items %}
+    <tr>
+      <td class="check-cell"><input type="checkbox" name="ids" value="{{ e.id }}" checked></td>
+      <td>{{ e.date }}</td>
+      <td>{{ e.description }}</td>
+      <td class="num">{{ e.amount|money }}</td>
+      <td class="mark-cell">
+        <button type="submit" class="mini" formaction="{{ url_for('mark_expense', expense_id=e.id, kind='revenue') }}">Revenue</button>
+        <button type="submit" class="mini" formaction="{{ url_for('mark_expense', expense_id=e.id, kind='personal') }}">Not business</button>
+      </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</form>
+{% endfor %}
+{% endif %}
+
+<script>
+function toggleAll(box) {
+  box.closest('form').querySelectorAll('input[name=ids]').forEach(function (c) { c.checked = box.checked; });
+}
+function confirmBulk(form, label) {
+  var n = form.querySelectorAll('input[name=ids]:checked').length;
+  if (!n) { alert('Tick at least one charge first.'); return false; }
+  return confirm('Mark ' + n + ' selected charge' + (n == 1 ? '' : 's') + ' as ' + label + '?');
+}
+</script>
 {% endif %}
 {% endblock %}

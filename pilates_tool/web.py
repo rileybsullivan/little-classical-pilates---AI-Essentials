@@ -99,18 +99,14 @@ def create_app(db_path=None) -> Flask:
 
     @app.route("/categorize")
     def categorize():
+        """Top: charges the tool is unsure about, one at a time. Below: suggested groups to approve in bulk."""
         after = request.args.get("after", 0, type=int)
         c = conn()
-        exp = c.execute(
-            "SELECT * FROM expenses WHERE category IS NULL AND kind IS NULL AND id > ? ORDER BY id LIMIT 1",
-            (after,)
-        ).fetchone() or c.execute(
-            "SELECT * FROM expenses WHERE category IS NULL AND kind IS NULL ORDER BY id LIMIT 1"
-        ).fetchone()
-        if exp is None:
-            return render_template("categorize.html", exp=None)
-        return render_template("categorize.html", exp=exp, categories=db.categories(c),
-                               suggestion=db.suggest_category(c, exp["description"]))
+        groups, unknown = db.grouped_suggestions(c)
+        unknown.sort(key=lambda e: e["id"])
+        exp = next((e for e in unknown if e["id"] > after), None) or (unknown[0] if unknown else None)
+        return render_template("categorize.html", exp=exp, unknown=unknown, groups=groups,
+                               categories=db.categories(c))
 
     @app.post("/categorize/<int:expense_id>")
     def save_category(expense_id):
@@ -161,9 +157,7 @@ def create_app(db_path=None) -> Flask:
 
     @app.route("/review")
     def review():
-        groups, unknown = db.grouped_suggestions(conn())
-        return render_template("review.html", groups=groups, unknown=unknown,
-                               categories=db.categories(conn()))
+        return redirect(url_for("categorize"))
 
     @app.post("/review/approve")
     def approve_group():
@@ -172,13 +166,13 @@ def create_app(db_path=None) -> Flask:
         ids = [int(i) for i in request.form.getlist("ids")]
         if not category or not ids:
             flash("Nothing was approved. Tick at least one charge and choose a category.")
-            return redirect(url_for("review"))
+            return redirect(url_for("categorize"))
         db.add_category(c, category)
         c.executemany("UPDATE expenses SET category=? WHERE id=? AND category IS NULL",
                       [(category, i) for i in ids])
         c.commit()
         flash(f"Categorized {len(ids)} charge(s) as {category}.")
-        return redirect(url_for("review"))
+        return redirect(url_for("categorize"))
 
     @app.post("/review/mark")
     def mark_selected():
@@ -187,12 +181,12 @@ def create_app(db_path=None) -> Flask:
         ids = [int(i) for i in request.form.getlist("ids")]
         if kind not in db.KINDS or not ids:
             flash("Nothing was changed. Tick at least one charge first.")
-            return redirect(url_for("review"))
+            return redirect(url_for("categorize"))
         for i in ids:
             db.set_kind(c, i, kind)
         c.commit()
         flash(f"Marked {len(ids)} charge(s) as " + ("revenue." if kind == "revenue" else "not business."))
-        return redirect(url_for("review"))
+        return redirect(url_for("categorize"))
 
     @app.route("/expenses")
     def expenses():
@@ -252,7 +246,7 @@ def create_app(db_path=None) -> Flask:
             return redirect(request.referrer or url_for("excluded_items"))
         conn().commit()
         flash("Relabeled as " + db.KINDS[kind].lower() + "." if kind
-              else "Moved back to your expenses. Categorize it from the Review suggestions tab.")
+              else "Moved back to your expenses. Categorize it from the Categorize tab.")
         return redirect(request.referrer or url_for("excluded_items"))
 
     @app.post("/expenses/<int:expense_id>/mark")
@@ -403,7 +397,7 @@ def create_app(db_path=None) -> Flask:
             c.commit()
             skipped = len(parsed) - added
             flash(f"Imported {added} new charge(s)" + (f", skipped {skipped} duplicate(s)." if skipped else "."))
-            return redirect(url_for("review") if added else url_for("expenses"))
+            return redirect(url_for("categorize") if added else url_for("expenses"))
         return render_template("import.html", pdf_ready=pdf_import.available(), last_import_count=db.last_import_count(conn()),
                                imports=db.list_imports(conn()))
 

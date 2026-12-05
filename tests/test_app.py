@@ -63,10 +63,10 @@ def test_review_approval_only_applies_selected(client):
     csv_bytes = b"Date,Description,Amount\n11/01/2026,NACAMS A,90\n11/02/2026,NACAMS B,90\n"
     client.post("/import", data={"file": (BytesIO(csv_bytes), "c.csv"), "purchases_are": "positive"},
                 content_type="multipart/form-data")
-    page = client.get("/review").data
+    page = client.get("/categorize").data
     assert b"Insurance" in page and b"NACAMS A" in page and b"NACAMS B" in page
     client.post("/review/approve", data={"category": "Insurance", "ids": ["1"]})
-    page = client.get("/review").data
+    page = client.get("/categorize").data
     assert b"NACAMS A" not in page and b"NACAMS B" in page
 
 
@@ -86,12 +86,12 @@ def test_revenue_and_personal_items_never_count_as_expenses(client):
     assert b"$410.00" in home                                           # net income: 500 - 90
     assert b"KATIE" not in client.get("/expenses").data
     assert b"KATIE" in client.get("/expenses?category=__ignored__").data
-    review = client.get("/review").data
+    review = client.get("/categorize").data
     assert b"KATIE" not in review and b"GROCERY" not in review
     assert b"All caught up" in client.get("/categorize").data
 
     client.post("/expenses/1/mark")  # restore
-    assert b"KATIE" in client.get("/review").data
+    assert b"KATIE" in client.get("/categorize").data
 
 
 def test_flip_only_affects_most_recent_import(client):
@@ -123,7 +123,7 @@ def test_revenue_is_excluded_from_expenses(client):
     client.post("/expenses/1/mark?kind=revenue")
     home = client.get("/?month=2026-11").data
     assert b"-$90.00" in home and b"$300.00" in home and b"$210.00" in home  # spent, revenue, net
-    assert b"CLIENT PAYMENT" not in client.get("/review").data
+    assert b"CLIENT PAYMENT" not in client.get("/categorize").data
     ignored = client.get("/expenses?category=__ignored__").data
     assert b"CLIENT PAYMENT" in ignored and b"Revenue" in ignored
 
@@ -148,7 +148,7 @@ def test_delete_import_then_reupload(client):
 
     # Replacement file: same charges import again (no duplicates), and the category is still suggested
     upload(old, "week2.csv")
-    review = client.get("/review").data
+    review = client.get("/categorize").data
     assert b"NACAMS INSURANCE" in review and b"BALLET SUPPLY" in review
     from pilates_tool import db as dbm
     conn = dbm.connect(client.application.config["DB_PATH"])
@@ -440,7 +440,7 @@ def test_bulk_mark_selected_as_revenue_and_personal(client):
             b"11/03/2026,MOVE TO SAVINGS,500\n11/04/2026,ACUITY,30\n")
     client.post("/import", data={"file": (BytesIO(body), "c.csv"), "purchases_are": "positive"},
                 content_type="multipart/form-data")
-    page = client.get("/review").data.decode()
+    page = client.get("/categorize").data.decode()
     assert "Selected" in page
     ids = [int(x) for x in re.findall(r'name="ids" value="(\d+)"', page)]
     assert len(ids) == 4
@@ -448,7 +448,7 @@ def test_bulk_mark_selected_as_revenue_and_personal(client):
     assert b"Marked 2 charge(s) as revenue" in r.data
     r = client.post("/review/mark?kind=personal", data={"ids": ids[2:3]}, follow_redirects=True)
     assert b"Marked 1 charge(s) as not business" in r.data
-    left = re.findall(r'name="ids" value="(\d+)"', client.get("/review").data.decode())
+    left = re.findall(r'name="ids" value="(\d+)"', client.get("/categorize").data.decode())
     assert [int(x) for x in left] == ids[3:]
     assert b"Nothing was changed" in client.post("/review/mark?kind=revenue", data={}, follow_redirects=True).data
 
@@ -771,3 +771,13 @@ def test_restore_routes_preview_confirm_and_upload(client, tmp_path):
     bad = client.post("/backup/restore", data={"file": (io.BytesIO(b"nope"), "x.db")},
                       content_type="multipart/form-data", follow_redirects=True)
     assert b"can" in bad.data and b"Yes, restore" not in bad.data
+
+
+def test_categorize_page_puts_unsure_charges_above_suggested_ones(client):
+    client.post("/add", data={"date": "2026-11-01", "description": "ACUITY SCHEDULING", "amount": "20"})
+    client.post("/add", data={"date": "2026-11-02", "description": "MYSTERY VENDOR", "amount": "30"})
+    page = client.get("/categorize").data.decode()
+    assert page.index("Needs your help") < page.index("MYSTERY VENDOR") < page.index("Suggested categories")
+    assert page.index("Suggested categories") < page.index("ACUITY SCHEDULING")
+    old = client.get("/review")  # the old Review tab now just leads here
+    assert old.status_code == 302 and old.headers["Location"].endswith("/categorize")
