@@ -4,9 +4,9 @@ import tempfile
 import uuid
 from datetime import date, datetime
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qsl, urlencode, urlsplit
 
-from flask import Flask, Response, abort, flash, g, redirect, render_template, request, url_for
+from flask import Flask, Response, abort, flash, g, redirect, render_template, request, session, url_for
 from jinja2 import pass_context
 
 from . import backup, csv_import, db, pdf_import, search, tax_export
@@ -43,11 +43,40 @@ def create_app(db_path=None) -> Flask:
         if failed:
             flash("Automatic backup could not save to: " + ", ".join(failed) + ". Check the Backup page.")
 
+    def top_undo_id():
+        top = db.get_undo(conn())
+        return top["id"] if top else 0
+
+    @app.before_request
+    def note_undo_before():
+        g.undo_before = top_undo_id() if request.method == "POST" else None
+
+    @app.after_request
+    def note_undo_after(response):
+        # A change that just saved something new to undo: the next page offers Undo once.
+        if g.get("undo_before") is not None and "conn" in g and top_undo_id() > g.undo_before:
+            session["undo_fresh"] = top_undo_id()
+        return response
+
     @app.context_processor
     def inject():
+        top = db.get_undo(conn())
+        just_changed = request.method == "GET" and request.endpoint not in ("static", "undo_last")             and top is not None and session.pop("undo_fresh", None) == top["id"]
         return {"pending": db.uncategorized_count(conn()),
                 "charges_negative": db.charges_negative(conn()),
-                "undo": db.get_undo(conn())}
+                "undo": top,
+                "undo_bar": just_changed,
+                "learn": learn_prompt()}
+
+    @app.template_filter("ago")
+    def ago(stamp):
+        """'3 hours ago' for a saved timestamp."""
+        seconds = int((datetime.now() - datetime.fromisoformat(stamp)).total_seconds())
+        for unit, size in (("day", 86400), ("hour", 3600), ("minute", 60)):
+            if seconds >= size:
+                n = seconds // size
+                return f"{n} {unit}{'' if n == 1 else 's'} ago"
+        return "just now"
 
     @app.template_filter("money")
     @pass_context
@@ -132,17 +161,57 @@ def create_app(db_path=None) -> Flask:
         before = db.snapshot_states(c, [expense_id])
         c.execute("UPDATE expenses SET category=? WHERE id=?", (category, expense_id))
         db.save_categorize_undo(c, "Categorized {charges} as " + category, before)
-        if request.form.get("remember"):
+        ask = request.form.get("remember") and db.similar_charges(c, expense_id, category)
+        if request.form.get("remember") and not ask:  # with the pop-up, the choice waits for her answer
             desc = c.execute("SELECT description FROM expenses WHERE id=?", (expense_id,)).fetchone()[0]
             db.remember_vendor(c, desc, category)
         c.commit()
-        if request.form.get("remember") and db.similar_charges(c, expense_id, category):
-            return redirect(url_for("learn", expense_id=expense_id, category=category, next=url_for("categorize")))
+        if ask:
+            return redirect(with_learn(url_for("categorize"), expense_id, category))
         return redirect(url_for("categorize"))
 
     def safe_next(default):
         target = request.values.get("next", "")
         return target if target.startswith("/") and not target.startswith("//") else default
+
+    LEARN_PARAMS = ("learn", "learn_category")
+
+    def with_learn(local_url, expense_id, category):
+        """`local_url` plus the parameters that make its page pop up the same-vendor question."""
+        parts = urlsplit(local_url)
+        query = [(k, v) for k, v in parse_qsl(parts.query) if k not in LEARN_PARAMS]
+        query += [("learn", str(expense_id)), ("learn_category", category)]
+        return parts.path + "?" + urlencode(query)
+
+    def learn_prompt():
+        """The same-vendor question to show over the current page (None when there isn't one)."""
+        expense_id = request.args.get("learn", type=int)
+        category = request.args.get("learn_category", "").strip()
+        if request.method != "GET" or not expense_id or not category:
+            return None
+        c = conn()
+        exp = c.execute("SELECT * FROM expenses WHERE id=?", (expense_id,)).fetchone()
+        similar = db.similar_charges(c, expense_id, category) if exp else []
+        if not similar:
+            return None
+        rest = [(k, v) for k, v in request.args.items(multi=True) if k not in LEARN_PARAMS]
+        return {"exp": exp, "category": category, "similar": similar,
+                "vendor": db.merchant_key(exp["description"]).title(),
+                "next": request.path + ("?" + urlencode(rest) if rest else "")}
+
+    @app.post("/learn/<int:expense_id>/cancel")
+    def learn_cancel(expense_id):
+        """She canceled the pop-up: take back the category change that opened it."""
+        c = conn()
+        nxt = safe_next(url_for("expenses"))
+        top = db.get_undo(c)
+        rows = top["payload"].get("rows", []) if top and top["action"] == "categorize" else []
+        category = request.form.get("category", "")
+        if len(rows) == 1 and rows[0]["id"] == expense_id and rows[0]["after"][0] == category:
+            db.apply_undo(c)
+            c.commit()
+            flash("Canceled. The category change didn't happen.")
+        return redirect(nxt)
 
     @app.route("/learn/<int:expense_id>", methods=["GET", "POST"])
     def learn(expense_id):
@@ -154,7 +223,7 @@ def create_app(db_path=None) -> Flask:
         if exp is None or not category:
             return redirect(nxt)
         if request.method == "POST":
-            ids = [int(i) for i in request.form.getlist("ids")]
+            ids = [] if request.form.get("decline") else [int(i) for i in request.form.getlist("ids")]
             # Only change charges that really are this vendor's, whatever the form says.
             allowed = {r["id"] for r in db.similar_charges(c, expense_id, category)}
             chosen = [i for i in ids if i in allowed]
@@ -167,11 +236,8 @@ def create_app(db_path=None) -> Flask:
             if changed:
                 flash(f"Categorized {changed} more charge{'' if changed == 1 else 's'} as {category}.")
             return redirect(nxt)
-        similar = db.similar_charges(c, expense_id, category)
-        if not similar:
-            return redirect(nxt)
-        return render_template("learn.html", exp=exp, category=category, similar=similar,
-                               vendor=db.merchant_key(exp["description"]).title(), next=nxt)
+        # Older links land here: show the question as a pop-up over the page she came from.
+        return redirect(with_learn(nxt, expense_id, category) if db.similar_charges(c, expense_id, category) else nxt)
 
     @app.route("/review")
     def review():
@@ -209,6 +275,23 @@ def create_app(db_path=None) -> Flask:
         c.commit()
         flash(f"Marked {len(ids)} charge(s) as " + ("revenue." if kind == "revenue" else "not business."))
         return redirect(url_for("categorize"))
+
+    @app.post("/categorize/bulk")
+    def categorize_selected():
+        """Give several ticked charges one category, replacing any category they already have."""
+        c = conn()
+        nxt = safe_next(url_for("categorize"))
+        category = request.form.get("new_category", "").strip() or request.form.get("category", "").strip()
+        ids = [int(i) for i in request.form.getlist("ids")]
+        if not category or not ids:
+            flash("You didn't change anything. Tick at least one charge and choose a category.")
+            return redirect(nxt)
+        before = db.snapshot_states(c, ids)
+        changed = db.apply_category(c, ids, category)
+        db.save_categorize_undo(c, "Categorized {charges} as " + category, before)
+        c.commit()
+        flash(f"Categorized {changed} charge{'' if changed == 1 else 's'} as {category}.")
+        return redirect(nxt)
 
     @app.route("/expenses")
     def expenses():
@@ -262,10 +345,12 @@ def create_app(db_path=None) -> Flask:
     @app.post("/expenses/<int:expense_id>/relabel")
     def relabel_expense(expense_id):
         kind = request.form.get("kind") or None  # empty = back to business expenses
+        before = db.snapshot_states(conn(), [expense_id])
         try:
             db.set_kind(conn(), expense_id, kind)
         except ValueError:
             return redirect(request.referrer or url_for("excluded_items"))
+        db.save_categorize_undo(conn(), "Relabeled {charges} as " + (db.KINDS[kind].lower() if kind else "a business expense"), before)
         conn().commit()
         flash("Relabeled as " + db.KINDS[kind].lower() + "." if kind
               else "Moved back to your expenses. Categorize it from the Categorize tab.")
@@ -274,10 +359,12 @@ def create_app(db_path=None) -> Flask:
     @app.post("/expenses/<int:expense_id>/mark")
     def mark_expense(expense_id):
         kind = request.args.get("kind") or None  # 'revenue', 'personal', or empty to restore
+        before = db.snapshot_states(conn(), [expense_id])
         try:
             db.set_kind(conn(), expense_id, kind)
         except ValueError:
             return redirect(request.referrer or url_for("expenses"))
+        db.save_categorize_undo(conn(), "Marked {charges} as " + {"revenue": "revenue", "personal": "not business"}.get(kind, "a business expense"), before)
         conn().commit()
         flash(("Marked as revenue — it counts as income, not an expense." if kind == "revenue"
                else "Marked as not a business expense — the tool leaves it out of everything.")
@@ -287,13 +374,15 @@ def create_app(db_path=None) -> Flask:
     @app.post("/expenses/<int:expense_id>/category")
     def set_category(expense_id):
         category = request.form.get("category") or None
+        before = db.snapshot_states(conn(), [expense_id])
         conn().execute("UPDATE expenses SET category=? WHERE id=?", (category, expense_id))
+        db.save_categorize_undo(conn(), ("Categorized {charges} as " + category) if category else "Cleared the category on {charges}", before)
         conn().commit()
         back = request.referrer or url_for("expenses")
         if category and db.similar_charges(conn(), expense_id, category):
             ref = urlsplit(back)  # keep only the local path and filters, so the learn page can safely link back
             local = ref.path + (f"?{ref.query}" if ref.query else "")
-            return redirect(url_for("learn", expense_id=expense_id, category=category, next=local))
+            return redirect(with_learn(local, expense_id, category))
         return redirect(back)
 
     @app.post("/expenses/<int:expense_id>/delete")
@@ -444,7 +533,7 @@ def create_app(db_path=None) -> Flask:
             return redirect(url_for("expenses"))
         back = url_for("import_csv") if plan["action"] == "import" else url_for("categorize")
         if request.method == "POST":
-            if request.form.get("stamp") != plan["created_at"]:  # a newer action replaced the one she was shown
+            if request.form.get("stamp") != str(plan["id"]):  # a newer action replaced the one she was shown
                 flash("Something changed since you opened that. Please review it again.")
                 return redirect(url_for("undo_last"))
             result = db.apply_undo(c)

@@ -1,0 +1,53 @@
+{% set uncat = learn.similar|selectattr('category', 'none')|list %}
+<dialog id="learn-dialog" class="learn-dialog">
+  <form method="post" action="{{ url_for('learn', expense_id=learn.exp.id) }}">
+    <input type="hidden" name="category" value="{{ learn.category }}">
+    <input type="hidden" name="next" value="{{ learn.next }}">
+    <h2>Apply &ldquo;{{ learn.category }}&rdquo; to the other {{ learn.vendor }} charges?</h2>
+    <p class="muted">You just filed <strong>{{ learn.exp.description }}</strong> under {{ learn.category }}.
+       The tool found {{ learn.similar|length }} other charge{{ '' if learn.similar|length == 1 else 's' }} from the same vendor.
+       Untick any that don't belong.
+       {% if learn.similar|length != uncat|length %}Charges you already put in a different category start unticked, so the tool doesn't overwrite anything you chose on purpose.{% endif %}</p>
+    <div class="learn-scroll">
+    <table>
+      <thead><tr><th class="check-cell"><input type="checkbox" title="Select all / none" onchange="learnToggleAll(this)" {{ 'checked' if uncat }}></th>
+        <th>Date</th><th>Description</th><th class="num">Amount</th><th>Now</th></tr></thead>
+      <tbody>
+      {% for e in learn.similar %}
+      <tr>
+        <td class="check-cell"><input type="checkbox" name="ids" value="{{ e.id }}" {{ 'checked' if not e.category }}></td>
+        <td>{{ e.date }}</td>
+        <td>{{ e.description }}</td>
+        <td class="num">{{ e.amount|money }}</td>
+        <td>{% if e.category %}{{ e.category }}{% else %}<span class="muted">Not categorized</span>{% endif %}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    <label class="check"><input type="checkbox" name="remember"> Also suggest {{ learn.category }} for future {{ learn.vendor }} charges</label>
+    <div class="actions">
+      <button type="submit">Apply to selected</button>
+      <button type="submit" name="decline" value="1" class="secondary">No thanks, just this one</button>
+      <button type="submit" form="learn-cancel" class="secondary">Cancel</button>
+    </div>
+  </form>
+</dialog>
+<form method="post" id="learn-cancel" action="{{ url_for('learn_cancel', expense_id=learn.exp.id) }}">
+  <input type="hidden" name="category" value="{{ learn.category }}">
+  <input type="hidden" name="next" value="{{ learn.next }}">
+</form>
+<script>
+function learnToggleAll(box) {
+  box.closest('form').querySelectorAll('input[name=ids]').forEach(function (c) { c.checked = box.checked; });
+}
+(function () {
+  var dialog = document.getElementById('learn-dialog');
+  // Esc works like the Cancel button: the category change doesn't happen.
+  dialog.addEventListener('cancel', function (e) {
+    e.preventDefault();
+    document.getElementById('learn-cancel').submit();
+  });
+  dialog.showModal();
+})();
+</script>

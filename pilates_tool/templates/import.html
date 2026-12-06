@@ -1,6 +1,5 @@
 {% extends "base.html" %}
 {% block content %}
-{% include '_undo.html' %}
 {% if not pdf_ready %}
 <div class="reminder" style="border-radius:8px;margin-bottom:16px">
   <strong>This computer can't import PDF statements yet</strong> &mdash; it's missing a required add-on (pypdf). CSV files still work.

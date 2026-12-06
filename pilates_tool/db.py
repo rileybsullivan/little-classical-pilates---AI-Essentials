@@ -103,9 +103,9 @@ CREATE TABLE IF NOT EXISTS receipts (
     added_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_receipts_expense ON receipts(expense_id);
--- At most one row (id = 1): the single most recent action that can be undone.
-CREATE TABLE IF NOT EXISTS undo_log (
-    id INTEGER PRIMARY KEY CHECK (id = 1),
+-- The last few actions that can be undone, newest (highest id) first to be reversed.
+CREATE TABLE IF NOT EXISTS undo_history (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
     action TEXT NOT NULL,          -- 'import' or 'categorize'
     label TEXT NOT NULL,
     created_at TEXT NOT NULL,
@@ -181,7 +181,12 @@ def connect(path: Path | str | None = None) -> sqlite3.Connection:
     conn = sqlite3.connect(str(path or DB_PATH))
     conn.row_factory = sqlite3.Row
     conn.executescript(SCHEMA)
-    existing = [r["name"] for r in conn.execute("PRAGMA table_info(expenses)")]
+    if conn.execute("SELECT 1 FROM sqlite_master WHERE name='undo_log'").fetchone():
+        # Databases from the one-level undo: keep that saved action as the first history entry.
+        conn.execute("INSERT INTO undo_history (action, label, created_at, payload) "
+                     "SELECT action, label, created_at, payload FROM undo_log")
+        conn.execute("DROP TABLE undo_log")
+    existing =[r["name"] for r in conn.execute("PRAGMA table_info(expenses)")]
     for column, sql_type in (("kind", "TEXT"), ("batch", "INTEGER")):
         if column not in existing:  # databases created before this column existed
             conn.execute(f"ALTER TABLE expenses ADD COLUMN {column} {sql_type}")
@@ -581,6 +586,7 @@ def profit_loss(conn: sqlite3.Connection, year: str) -> dict:
 # ---- Undo (one level: the last import or categorization) -----------------------------------
 
 UNDO_EXPIRY_DAYS = 7  # a saved undo is dropped after this long, so a stale one can't linger
+UNDO_MAX_ENTRIES = 5  # how many recent actions Undo remembers
 
 
 def charges_phrase(n: int) -> str:
@@ -593,28 +599,33 @@ def _state_text(category: str | None, kind: str | None) -> str:
 
 def save_undo(conn: sqlite3.Connection, action: str, label: str, payload: dict,
               now: datetime | None = None) -> None:
-    """Remember this action as the one thing Undo can reverse (replaces any earlier one)."""
-    conn.execute("INSERT OR REPLACE INTO undo_log VALUES (1, ?, ?, ?, ?)",
+    """Remember this action so Undo can reverse it. Only the last UNDO_MAX_ENTRIES actions are kept."""
+    conn.execute("INSERT INTO undo_history (action, label, created_at, payload) VALUES (?, ?, ?, ?)",
                  (action, label, (now or datetime.now()).isoformat(sep=" "), json.dumps(payload)))
+    conn.execute("DELETE FROM undo_history WHERE id NOT IN "
+                 "(SELECT id FROM undo_history ORDER BY id DESC LIMIT ?)", (UNDO_MAX_ENTRIES,))
 
 
-def clear_undo(conn: sqlite3.Connection) -> None:
-    conn.execute("DELETE FROM undo_log WHERE id=1")
+def clear_undo(conn: sqlite3.Connection, entry_id: int) -> None:
+    """Drop one history entry (after it was undone or found to have nothing left to reverse)."""
+    conn.execute("DELETE FROM undo_history WHERE id=?", (entry_id,))
 
 
 def get_undo(conn: sqlite3.Connection, now: datetime | None = None) -> dict | None:
-    """The saved undo, or None. An expired one is deleted here."""
-    row = conn.execute("SELECT * FROM undo_log WHERE id=1").fetchone()
+    """The most recent undoable action, or None. Expired entries are deleted here."""
+    cutoff = (now or datetime.now()) - timedelta(days=UNDO_EXPIRY_DAYS)
+    expired = conn.execute("DELETE FROM undo_history WHERE created_at < ?",
+                           (cutoff.isoformat(sep=" "),)).rowcount
+    if expired:
+        conn.commit()
+    row = conn.execute("SELECT * FROM undo_history ORDER BY id DESC LIMIT 1").fetchone()
     if row is None:
         return None
-    created = datetime.fromisoformat(row["created_at"])
-    expires = created + timedelta(days=UNDO_EXPIRY_DAYS)
-    if (now or datetime.now()) > expires:
-        clear_undo(conn)
-        conn.commit()
-        return None
-    return {"action": row["action"], "label": row["label"], "created_at": row["created_at"],
-            "expires_at": expires, "payload": json.loads(row["payload"])}
+    expires = datetime.fromisoformat(row["created_at"]) + timedelta(days=UNDO_EXPIRY_DAYS)
+    return {"id": row["id"], "action": row["action"], "label": row["label"], "created_at": row["created_at"],
+            "expires_at": expires, "payload": json.loads(row["payload"]),
+            "earlier": [{"label": r["label"], "created_at": r["created_at"]} for r in conn.execute(
+                "SELECT label, created_at FROM undo_history WHERE id < ? ORDER BY id DESC", (row["id"],))]}
 
 
 def snapshot_states(conn: sqlite3.Connection, ids: list[int]) -> dict[int, tuple]:
@@ -693,8 +704,9 @@ def undo_plan(conn: sqlite3.Connection, now: datetime | None = None) -> dict | N
     if undo is None:
         return None
     revert, skipped = _undo_rows(conn, undo)
-    return {"action": undo["action"], "label": undo["label"], "created_at": undo["created_at"],
-            "expires_at": undo["expires_at"], "revert": revert, "skipped": skipped}
+    return {"id": undo["id"], "action": undo["action"], "label": undo["label"],
+            "created_at": undo["created_at"], "expires_at": undo["expires_at"],
+            "earlier": undo["earlier"], "revert": revert, "skipped": skipped}
 
 
 def apply_undo(conn: sqlite3.Connection, now: datetime | None = None) -> dict | None:
@@ -713,5 +725,5 @@ def apply_undo(conn: sqlite3.Connection, now: datetime | None = None) -> dict | 
     else:
         for r in revert:
             conn.execute("UPDATE expenses SET category=?, kind=? WHERE id=?", (*r["before"], r["id"]))
-    clear_undo(conn)
+    clear_undo(conn, undo["id"])
     return {"label": undo["label"], "reverted": len(revert), "skipped": len(skipped)}

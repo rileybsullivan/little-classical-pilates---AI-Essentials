@@ -11,7 +11,7 @@
     {% else %}
       This puts each charge back the way it was before that change.
     {% endif %}
-    Undo only reverses the most recent action, and it stays available until {{ plan.expires_at.strftime('%b %d') }}.
+    Undo reverses one action at a time, newest first, and this one stays available until {{ plan.expires_at.strftime('%b %d') }}.
   </p>
 
   <p>
@@ -45,8 +45,16 @@
   {% if k > shown %}<p class="muted small">&hellip;and {{ k - shown }} more.</p>{% endif %}
   {% endif %}
 
+  {% if plan.earlier %}
+  <h3>Next in line</h3>
+  <p class="muted small">If you keep undoing, these come next, newest first. Undo can't skip ahead.</p>
+  <ul class="undo-queue">
+    {% for e in plan.earlier %}<li>{{ e.label }} <span class="muted">&middot; {{ e.created_at|ago }}</span></li>{% endfor %}
+  </ul>
+  {% endif %}
+
   <form method="post" action="{{ url_for('undo_last') }}">
-    <input type="hidden" name="stamp" value="{{ plan.created_at }}">
+    <input type="hidden" name="stamp" value="{{ plan.id }}">
     <div class="actions">
       {% if n or k %}<button type="submit">Yes, undo it</button>{% else %}<button type="submit">Clear this undo</button>{% endif %}
       <a class="button secondary" href="{{ back }}">Cancel</a>

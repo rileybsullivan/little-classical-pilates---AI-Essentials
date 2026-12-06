@@ -17,12 +17,25 @@
   </label>
   <span class="muted">{{ rows|length }} expense{{ '' if rows|length == 1 else 's' }} &middot; {{ total|money }}</span>
 </form>
+{% if rows|rejectattr('kind')|list %}
+<form method="post" action="{{ url_for('categorize_selected') }}" id="bulk-form" class="filters">
+  <input type="hidden" name="next" value="{{ request.full_path.rstrip('?') }}">
+  <label>Change selected to
+    <select name="category">
+      <option value="">— choose —</option>
+      {% for c in categories %}<option value="{{ c }}">{{ c }}</option>{% endfor %}
+    </select>
+  </label>
+  <button type="submit" class="mini" onclick="return confirmCategory(this.form)">Apply to selected</button>
+</form>
+{% endif %}
 <div class="card">
   <table>
-    <thead><tr><th>Date</th><th>Description</th><th class="num">Amount</th><th>Category</th><th></th></tr></thead>
+    <thead><tr><th class="check-cell"><input type="checkbox" title="Select all / none" onchange="toggleAll(this)"></th><th>Date</th><th>Description</th><th class="num">Amount</th><th>Category</th><th></th></tr></thead>
     <tbody>
     {% for r in rows %}
     <tr>
+      <td class="check-cell">{% if not r.kind %}<input type="checkbox" name="ids" value="{{ r.id }}" form="bulk-form">{% endif %}</td>
       <td>{{ r.date }}</td>
       <td>{{ r.description }}{% if r.notes %}<div class="muted small">{{ r.notes }}</div>{% endif %}
         {% set n = receipt_counts.get(r.id, 0) %}
@@ -56,9 +69,21 @@
       {% endif %}
     </tr>
     {% else %}
-    <tr><td colspan="5" class="muted">Nothing here.</td></tr>
+    <tr><td colspan="6" class="muted">Nothing here.</td></tr>
     {% endfor %}
     </tbody>
   </table>
 </div>
+<script>
+function toggleAll(box) {
+  document.querySelectorAll('input[name=ids][form=bulk-form]').forEach(function (c) { c.checked = box.checked; });
+}
+function confirmCategory(form) {
+  var n = document.querySelectorAll('input[name=ids][form=bulk-form]:checked').length;
+  var cat = form.querySelector('select[name=category]').value;
+  if (!n) { alert('Tick at least one expense first.'); return false; }
+  if (!cat) { alert('Choose a category first.'); return false; }
+  return confirm('Change ' + n + ' selected expense' + (n == 1 ? '' : 's') + ' to ' + cat + '?');
+}
+</script>
 {% endblock %}

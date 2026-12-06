@@ -12,6 +12,8 @@ nav a:hover { color: var(--accent-dark); }
 .badge { background: #d9534f; color: #fff; border-radius: 10px; padding: 1px 8px; font-size: 12px; }
 .reminder { background: var(--warn); color: var(--warn-ink); padding: 10px 24px; border-bottom: 1px solid #f0dca0; }
 .reminder a { color: var(--warn-ink); font-weight: 600; }
+.undo-bar { display: flex; justify-content: center; text-align: center; align-items: center; gap: 12px; background: #eef1f4; border-bottom: 1px solid #d5dbe1; padding: 8px 24px; font-size: 14px; }
+.undo-bar a { font-weight: 600; white-space: nowrap; }
 .flash { background: #e6f2e8; border: 1px solid #b9d6bd; padding: 10px 14px; border-radius: 8px; margin-bottom: 16px; }
 main { max-width: 900px; margin: 24px auto; padding: 0 16px; }
 .card { background: #fff; border-radius: 12px; padding: 20px 24px; margin-bottom: 20px; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
@@ -96,3 +98,9 @@ tr.total-row td { border-top: 2px solid #ccc; font-weight: 600; }
 .search-box input { flex: 1; min-width: 0; }
 table.help td { padding: 6px 12px 6px 0; vertical-align: top; }
 table.help td:first-child { white-space: nowrap; }
+
+.learn-dialog { border: none; border-radius: 12px; padding: 24px; width: min(720px, calc(100vw - 32px)); box-shadow: 0 8px 32px rgba(0,0,0,.25); }
+.learn-dialog::backdrop { background: rgba(0,0,0,.4); }
+.learn-dialog h2 { margin-top: 0; }
+.learn-scroll { max-height: 40vh; overflow-y: auto; margin-bottom: 12px; }
+.undo-queue { margin: 0 0 16px; padding-left: 20px; }

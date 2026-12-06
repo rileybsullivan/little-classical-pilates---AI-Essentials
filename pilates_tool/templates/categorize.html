@@ -1,6 +1,5 @@
 {% extends "base.html" %}
 {% block content %}
-{% include '_undo.html' %}
 {% if not exp and not groups %}
 <div class="card big center">
   <h2>All caught up 🎉</h2>
@@ -50,9 +49,14 @@
   <form method="post" action="{{ url_for('mark_selected') }}">
   <table>
     <thead><tr><th class="check-cell"><input type="checkbox" title="Select all / none" onchange="toggleAll(this)"></th>
-      <th colspan="2" class="muted small">Tick several, then mark them together</th>
+      <th colspan="2" class="muted small">Tick several, then categorize them together</th>
       <th class="num"></th>
       <th class="mark-cell">
+        <select name="category" aria-label="Category for the selected charges">
+          <option value="">— choose —</option>
+          {% for c in categories %}<option value="{{ c }}">{{ c }}</option>{% endfor %}
+        </select>
+        <button type="submit" class="mini" formaction="{{ url_for('categorize_selected') }}" onclick="return confirmCategory(this.form)">Selected &rarr; Category</button>
         <button type="submit" class="mini" formaction="{{ url_for('mark_selected', kind='revenue') }}" onclick="return confirmBulk(this.form, 'revenue')">Selected &rarr; Revenue</button>
         <button type="submit" class="mini" formaction="{{ url_for('mark_selected', kind='personal') }}" onclick="return confirmBulk(this.form, 'not business')">Selected &rarr; Not business</button>
       </th></tr></thead>
@@ -140,6 +144,13 @@ function confirmBulk(form, label) {
   var n = form.querySelectorAll('input[name=ids]:checked').length;
   if (!n) { alert('Tick at least one charge first.'); return false; }
   return confirm('Mark ' + n + ' selected charge' + (n == 1 ? '' : 's') + ' as ' + label + '?');
+}
+function confirmCategory(form) {
+  var n = form.querySelectorAll('input[name=ids]:checked').length;
+  var cat = form.querySelector('select[name=category]').value;
+  if (!n) { alert('Tick at least one charge first.'); return false; }
+  if (!cat) { alert('Choose a category first.'); return false; }
+  return confirm('Categorize ' + n + ' selected charge' + (n == 1 ? '' : 's') + ' as ' + cat + '?');
 }
 </script>
 {% endif %}

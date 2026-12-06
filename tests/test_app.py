@@ -453,6 +453,43 @@ def test_bulk_mark_selected_as_revenue_and_personal(client):
     assert b"You didn&#39;t change anything" in client.post("/review/mark?kind=revenue", data={}, follow_redirects=True).data
 
 
+def test_bulk_recategorize_replaces_existing_category_and_undoes(client):
+    import re
+    for desc in ("Ballet shoes", "Mat cleaner", "Studio rent"):
+        client.post("/add", data={"date": "2026-11-05", "description": desc, "amount": "30", "category": "Supplies"})
+    client.post("/review/mark?kind=revenue", data={"ids": [3]})  # revenue items are left alone
+    r = client.post("/categorize/bulk", data={"ids": [1, 2, 3], "category": "Rent", "next": "/expenses"},
+                    follow_redirects=True)
+    assert b"Categorized 2 charges as Rent" in r.data
+    page = client.get("/expenses?category=Rent").data.decode()
+    assert len(re.findall(r'name="ids" value="\d+"', page)) == 2
+    assert 'form="bulk-form"' in page
+    stamp = re.search(r'name="stamp" value="([^"]*)"', client.get("/undo").data.decode()).group(1)
+    client.post("/undo", data={"stamp": stamp})
+    assert len(re.findall(r'name="ids" value="\d+"', client.get("/expenses?category=Rent").data.decode())) == 0
+    r = client.post("/categorize/bulk", data={"ids": [1]}, follow_redirects=True)
+    assert b"You didn&#39;t change anything" in r.data
+    # An outside address in `next` falls back to the Categorize page.
+    r = client.post("/categorize/bulk", data={"ids": [1], "category": "Rent", "next": "//evil.com"})
+    assert r.headers["Location"].endswith("/categorize")
+
+
+def test_undo_bar_appears_once_after_a_change_and_nav_link_stays(client):
+    client.post("/add", data={"date": "2026-11-05", "description": "Ballet shoes", "amount": "30", "category": "Supplies"})
+    assert b"Last action:" not in client.get("/expenses").data and b">Undo</a>" not in client.get("/expenses").data
+    client.post("/categorize/bulk", data={"ids": [1], "category": "Rent"})
+    first = client.get("/expenses").data
+    assert b"Last action:" in first and b"Categorized 1 charge as Rent" in first  # shown right after the change
+    for path in ("/", "/expenses", "/categorize", "/excluded", "/profit", "/tax", "/backup", "/import", "/add"):
+        page = client.get(path).data
+        assert b"Last action:" not in page, path  # gone on every later page
+        assert b'>Undo</a>' in page, path  # but the Undo link in the menu stays
+    assert b"Last action:" not in client.get("/undo").data
+    # Undoing doesn't pop the bar up again for the older action.
+    _confirm_undo(client)
+    assert b"Last action:" not in client.get("/expenses").data
+
+
 JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 50
 PDF = b"%PDF-1.4\n%fake\n"
 
@@ -633,10 +670,14 @@ def test_changing_category_offers_then_applies_to_past_charges(tmp_path):
 
     resp = client.post(f"/expenses/{first}/category", data={"category": "Payment Processing Fees"},
                        headers={"Referer": "http://localhost/expenses?month=2026-02"})
-    assert resp.status_code == 302 and f"/learn/{first}" in resp.headers["Location"]
-    page = client.get(resp.headers["Location"]).data.decode()
-    assert "STRIPE FEE 5" in page and "Stripe Fee adjustment" in page
-    assert "ACUITY" not in page
+    # The question opens as a pop-up over the same page (with its month filter), not on a new page.
+    loc = resp.headers["Location"]
+    assert resp.status_code == 302 and loc.startswith("/expenses?month=2026-02") and f"learn={first}" in loc
+    page = client.get(loc).data.decode()
+    dialog = page[page.index('<dialog id="learn-dialog"'):page.index("</dialog>")]
+    assert "STRIPE FEE 5" in dialog and "Stripe Fee adjustment" in dialog
+    assert "ACUITY" not in dialog
+    assert 'value="/expenses?month=2026-02"' in dialog  # applying returns to the filtered page without the pop-up
 
     # Only uncategorized charges are ticked by default; the one filed under Other is not.
     ids = [r[0] for r in conn.execute(
@@ -655,8 +696,9 @@ def test_changing_category_offers_then_applies_to_past_charges(tmp_path):
 def test_learn_page_without_similar_charges_goes_straight_back(client):
     client.post("/add", data={"date": "2026-11-01", "description": "SOLO VENDOR", "amount": "5", "category": "Other"})
     resp = client.post("/expenses/1/category", data={"category": "Supplies"})
-    assert "/learn/" not in resp.headers["Location"]
+    assert "learn" not in resp.headers["Location"]
     assert client.get("/learn/1?category=Supplies&next=//evil.example").headers["Location"] == "/expenses"
+    assert b"learn-dialog" not in client.get("/expenses?learn=1&learn_category=Supplies").data
 
 
 def test_categorize_flow_offers_to_apply_remembered_choice(tmp_path):
@@ -666,9 +708,50 @@ def test_categorize_flow_offers_to_apply_remembered_choice(tmp_path):
     client = app.test_client()
     first = db.connect(path).execute("SELECT id FROM expenses WHERE description='STRIPE FEE 0'").fetchone()[0]
     resp = client.post(f"/categorize/{first}", data={"category": "Payment Processing Fees", "remember": "1"})
-    assert f"/learn/{first}" in resp.headers["Location"] and "next=/categorize" in resp.headers["Location"]
+    assert resp.headers["Location"].startswith("/categorize?") and f"learn={first}" in resp.headers["Location"]
+    assert b'<dialog id="learn-dialog"' in client.get(resp.headers["Location"]).data
+    assert b'<dialog id="learn-dialog"' not in client.get("/categorize").data
     resp = client.post(f"/categorize/{first}", data={"category": "Payment Processing Fees"})
     assert resp.headers["Location"].endswith("/categorize")
+
+
+def test_cancel_in_the_pop_up_takes_back_the_category_change(tmp_path):
+    path = _seed_stripe(tmp_path, n=3)
+    app = create_app(path)
+    app.config["TESTING"] = True
+    client = app.test_client()
+    conn = db.connect(path)
+    first = conn.execute("SELECT id FROM expenses WHERE description='STRIPE FEE 0'").fetchone()[0]
+    client.post(f"/expenses/{first}/category", data={"category": "Education"})
+    client.post(f"/expenses/{first}/category", data={"category": "Supplies"},
+                headers={"Referer": "http://localhost/expenses?month=2026-02"})
+    assert conn.execute("SELECT category FROM expenses WHERE id=?", (first,)).fetchone()[0] == "Supplies"
+    r = client.post(f"/learn/{first}/cancel", data={"category": "Supplies", "next": "/expenses?month=2026-02"},
+                    follow_redirects=True)
+    assert b"Canceled" in r.data
+    assert conn.execute("SELECT category FROM expenses WHERE id=?", (first,)).fetchone()[0] == "Education"
+    # Canceling again must not undo the earlier Education change.
+    client.post(f"/learn/{first}/cancel", data={"category": "Supplies"})
+    assert conn.execute("SELECT category FROM expenses WHERE id=?", (first,)).fetchone()[0] == "Education"
+
+
+def test_categorize_waits_for_the_pop_up_before_remembering_the_vendor(tmp_path):
+    path = _seed_stripe(tmp_path, n=3)
+    app = create_app(path)
+    app.config["TESTING"] = True
+    client = app.test_client()
+    conn = db.connect(path)
+    first = conn.execute("SELECT id FROM expenses WHERE description='STRIPE FEE 0'").fetchone()[0]
+    client.post(f"/categorize/{first}", data={"category": "Payment Processing Fees", "remember": "1"})
+    assert conn.execute("SELECT COUNT(*) FROM rules WHERE keyword='stripe fee'").fetchone()[0] == 0
+    client.post(f"/learn/{first}/cancel", data={"category": "Payment Processing Fees", "next": "/categorize"})  # canceling leaves no rule and no category
+    assert conn.execute("SELECT category FROM expenses WHERE id=?", (first,)).fetchone()[0] is None
+    assert conn.execute("SELECT COUNT(*) FROM rules WHERE keyword='stripe fee'").fetchone()[0] == 0
+    client.post(f"/categorize/{first}", data={"category": "Payment Processing Fees", "remember": "1"})
+    client.post(f"/learn/{first}", data={"category": "Payment Processing Fees", "decline": "1",
+                                         "remember": "1", "ids": ["99"], "next": "/categorize"})  # "No thanks"
+    assert conn.execute("SELECT category FROM rules WHERE keyword='stripe fee'").fetchone()[0] == "Payment Processing Fees"
+    assert conn.execute("SELECT COUNT(*) FROM expenses WHERE category='Payment Processing Fees'").fetchone()[0] == 1
 
 
 def test_backup_makes_consistent_dated_copy_and_prunes(tmp_path):
@@ -818,9 +901,18 @@ def test_undo_import_shows_preview_then_removes_charges(client):
     assert b"nothing to undo" in client.get("/undo", follow_redirects=True).data
 
 
+def _edit_directly(client, sql):
+    """Change the database without recording an undo, like an edit made outside the undo history."""
+    import sqlite3
+    conn = sqlite3.connect(client.application.config["DB_PATH"])
+    conn.execute(sql)
+    conn.commit()
+    conn.close()
+
+
 def test_undo_import_skips_charges_edited_since(client):
     _upload_csv(client, b"Date,Description,Amount\n11/01/2026,NACAMS INSURANCE,90\n11/02/2026,BALLET SUPPLY,25\n")
-    client.post("/expenses/1/category", data={"category": "Insurance"})  # edited in the Expense Log
+    _edit_directly(client, "UPDATE expenses SET category='Insurance' WHERE id=1")
     assert b"The tool will skip <strong>1 charge</strong>" in client.get("/undo").data
     r = _confirm_undo(client)
     assert b"Reversed 1 charge." in r.data and b"Skipped 1 charge that you&#39;ve edited since, so your changes to those charges remain." in r.data
@@ -830,12 +922,12 @@ def test_undo_import_skips_charges_edited_since(client):
 
 def test_undo_bulk_categorize_restores_previous_state(client):
     _upload_csv(client, b"Date,Description,Amount\n11/01/2026,ALPHA ONE,10\n11/02/2026,BETA TWO,20\n11/03/2026,GAMMA THREE,30\n")
-    client.post("/categorize/1", data={"category": "Other"})  # a single categorize, replaced by the next action
+    client.post("/categorize/1", data={"category": "Other"})  # an earlier action stays in the history
     client.post("/review/approve", data={"category": "Supplies", "ids": ["2", "3"]})
     assert b"Categorized 2 charges as Supplies" in client.get("/undo").data
     r = _confirm_undo(client)
     assert b"Reversed 2 charges" in r.data
-    assert _states(client) == [(1, "Other", None), (2, None, None), (3, None, None)]  # only the last action
+    assert _states(client) == [(1, "Other", None), (2, None, None), (3, None, None)]  # only the newest action
 
 
 def test_undo_mark_revenue_restores_category_and_kind(client):
@@ -850,16 +942,16 @@ def test_undo_mark_revenue_restores_category_and_kind(client):
 def test_undo_categorize_skips_rows_changed_again(client):
     _upload_csv(client, b"Date,Description,Amount\n11/01/2026,ALPHA ONE,10\n11/02/2026,BETA TWO,20\n")
     client.post("/review/approve", data={"category": "Supplies", "ids": ["1", "2"]})
-    client.post("/expenses/2/category", data={"category": "Equipment"})  # edited after the bulk action
+    _edit_directly(client, "UPDATE expenses SET category='Equipment' WHERE id=2")  # edited after the bulk action
     r = _confirm_undo(client)
     assert b"Reversed 1 charge." in r.data and b"Skipped 1 charge that you&#39;ve edited since, so your changes to those charges remain." in r.data
     assert _states(client) == [(1, None, None), (2, "Equipment", None)]
 
 
-def test_undo_is_one_level_and_stale_confirmation_is_refused(client):
+def test_stale_undo_confirmation_is_refused_after_a_newer_action(client):
     _upload_csv(client, b"Date,Description,Amount\n11/01/2026,ALPHA ONE,10\n")
     stamp = client.get("/undo").data.decode().split('name="stamp" value="')[1].split('"')[0]
-    client.post("/categorize/1", data={"category": "Other"})  # a newer action replaces the import's undo
+    client.post("/categorize/1", data={"category": "Other"})  # a newer action is now the one Undo would reverse
     r = client.post("/undo", data={"stamp": stamp}, follow_redirects=True)
     assert b"Something changed" in r.data
     assert _states(client) == [(1, "Other", None)]  # nothing was undone
@@ -873,7 +965,53 @@ def test_undo_expires(tmp_path):
     db.save_import_undo(conn, 1, "a.csv", now=now)
     assert db.get_undo(conn, now + timedelta(days=db.UNDO_EXPIRY_DAYS - 1)) is not None
     assert db.get_undo(conn, now + timedelta(days=db.UNDO_EXPIRY_DAYS, seconds=1)) is None
-    assert conn.execute("SELECT COUNT(*) FROM undo_log").fetchone()[0] == 0  # expired snapshot is deleted
+    assert conn.execute("SELECT COUNT(*) FROM undo_history").fetchone()[0] == 0  # expired snapshot is deleted
+
+
+def test_undo_history_reverses_newest_first_and_keeps_five(client):
+    _upload_csv(client, b"Date,Description,Amount\n11/01/2026,ALPHA ONE,10\n")
+    for cat in ("A", "B", "C", "D", "E"):
+        client.post("/expenses/1/category", data={"category": cat})  # six actions in total, the import is oldest
+    assert b"earlier action" not in client.get("/expenses").data  # the bar shows only the latest action
+    page = client.get("/undo").data.decode()
+    assert "Next in line" in page and page.count("just now") == 4  # the four older actions, listed by name
+    assert page.index("Categorized 1 charge as C") < page.index("Categorized 1 charge as B") < page.index("Categorized 1 charge as A")
+    for expected in ("D", "C", "B", "A", None):
+        _confirm_undo(client)
+        assert _states(client) == [(1, expected, None)]
+    assert b"nothing to undo" in client.get("/undo", follow_redirects=True).data  # the import fell off the end
+    assert len(_states(client)) == 1
+
+
+def test_undo_history_expires_each_entry_separately(tmp_path):
+    from datetime import datetime, timedelta
+    conn = db.connect(tmp_path / "u.db")
+    t0 = datetime(2026, 12, 1, 9, 0)
+    for n, label in enumerate(("old", "new")):
+        db.save_undo(conn, "categorize", label, {"rows": []}, now=t0 + timedelta(days=n * 3))
+    assert db.get_undo(conn, t0 + timedelta(days=6))["label"] == "new"
+    assert db.get_undo(conn, t0 + timedelta(days=8))["label"] == "new"  # "old" expired, "new" has days left
+    assert db.get_undo(conn, t0 + timedelta(days=8))["earlier"] == []
+
+
+def test_old_one_level_undo_moves_into_history(tmp_path):
+    import sqlite3
+    path = tmp_path / "old.db"
+    db.connect(path).close()
+    raw = sqlite3.connect(path)
+    raw.execute("CREATE TABLE undo_log (id INTEGER PRIMARY KEY, action TEXT, label TEXT, created_at TEXT, payload TEXT)")
+    raw.execute("INSERT INTO undo_log VALUES (1, 'categorize', 'Categorized 1 charge as Rent', ?, '{\"rows\": []}')",
+                (datetime_now_text(),))
+    raw.commit()
+    raw.close()
+    conn = db.connect(path)
+    assert db.get_undo(conn)["label"] == "Categorized 1 charge as Rent"
+    assert conn.execute("SELECT 1 FROM sqlite_master WHERE name='undo_log'").fetchone() is None
+
+
+def datetime_now_text():
+    from datetime import datetime
+    return datetime.now().isoformat(sep=" ")
 
 
 # ---- Reasons for suggestions ----
