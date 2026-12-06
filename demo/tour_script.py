@@ -151,7 +151,7 @@ SECTIONS = [
      "beats": [
          {"t": 0, "say": "Katie logs each business drive with its miles and purpose, essential info for her tax filing.",
           "screen": "Mileage. The Log a trip form lights up.",
-          "steps": [["hl", "h2::Log a trip", 2000]]},
+          "steps": [["hl", "h2::Log a trip", 6500]]},
          {"t": 7, "say": "The tool doubles a round trip and uses the IRS rate in effect on the trip's date, "
                          "so the July rate change takes care of itself.",
           "screen": "Fill in the trip: November 12, 18 miles, round trip, Continuing education, then Log trip.",
@@ -161,7 +161,7 @@ SECTIONS = [
                     ["click", "button::Log trip"]]},
          {"t": 19, "say": "36 miles earns a 27 dollar deduction, which flows into line 9 of her Schedule C.",
           "screen": "The 2026 mileage deduction card lights up.",
-          "steps": [["hl", "h2::mileage deduction", 2600]]},
+          "steps": [["hl", "h2::mileage deduction", 6500]]},
          {"t": 26, "say": "Then the home studio. She enters her studio's size, her home's size, "
                           "...a year of rent, and picks a method.",
           "screen": "Home Studio. Fill in 150 square feet, 900 square feet, and 14,400 dollars of rent, and tick Regular method.",
@@ -170,7 +170,7 @@ SECTIONS = [
                     ["check", "input[name=method][value=regular]"]]},
          {"t": 35, "say": "The tool works out both IRS methods and warns her if the deduction would exceed profit.",
           "screen": "Save and calculate. Your two options lights up.",
-          "steps": [["click", "button::Save and calculate"], ["hl", "h2::Your two options", 2600]]},
+          "steps": [["click", "button::Save and calculate"], ["hl", "h2::Your two options", 6500]]},
      ]},
     {"n": 8, "title": "Profit and loss, and the tax export", "budget": 40, "kind": "app",
      "start": "/profit", "state": "deductions",
@@ -178,16 +178,16 @@ SECTIONS = [
          {"t": 0, "say": "Katie's entries roll into the Profit and Loss page: "
                          "a plain-language summary for every month of the year.",
           "screen": "Profit & Loss. The summary lights up, then the month-by-month table.",
-          "steps": [["hl", "h2::How is the business doing", 2200], ["scroll", "h2::Month by month"],
-                    ["hl", "h2::Month by month", 1500]]},
+          "steps": [["hl", "h2::How is the business doing", 4500], ["scroll", "h2::Month by month"],
+                    ["hl", "h2::Month by month", 3500]]},
          {"t": 10, "say": "At year's end, she opens the Tax Export and selects the year. "
                           "The report starts with her gross receipts, total expenses, and net profit.",
           "screen": "Tax Export. The Income and net profit table lights up.",
-          "steps": [["click", NAV + "Tax Export"], ["hl", "h2::Income and net profit", 3000]]},
+          "steps": [["click", NAV + "Tax Export"], ["hl", "h2::Income and net profit", 7000]]},
          {"t": 21, "say": "Then each Schedule C line, with mileage on line 9 and home studio on line 30.",
           "screen": "Scroll to the summary by line. Line 9 and line 30 light up in turn.",
-          "steps": [["scroll", "h2::Summary by Schedule C line"], ["hl", "tr::Car and truck", 2000],
-                    ["hl", "tr::business use of home", 2000]]},
+          "steps": [["scroll", "h2::Summary by Schedule C line"], ["hl", "tr::Car and truck", 3500],
+                    ["hl", "tr::business use of home", 3500]]},
          {"t": 30, "say": "Katie then downloads it as a PDF or CSV to provide to her tax advisor.",
           "screen": "PDF is ticked and Download is clicked. The PDF opens in the browser.",
           "steps": [["scroll", "h2::Income and net profit"], ["check", "input[name=format][value=pdf]"],
@@ -198,7 +198,7 @@ SECTIONS = [
          {"t": 0, "say": "The first time that Katie opens the tool each day, it saves a dated copy of her data, "
                          "and restores copies with a click.",
           "screen": "Backup. The page title lights up, then the cursor moves to a Restore link.",
-          "steps": [["hl", "h2::Back up your data", 1800], ["move", "button::Restore"]]},
+          "steps": [["hl", "h2::Back up your data", 7000], ["move", "button::Restore"]]},
          {"t": 10.3, "say": "Summarizing her year takes minutes instead of a weekend.",
           "screen": "Cursor rests on the page.",
           "steps": []},
