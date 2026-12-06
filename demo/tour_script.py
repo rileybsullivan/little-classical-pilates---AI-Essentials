@@ -46,7 +46,7 @@ def view(file: str, lines: str) -> str:
 
 SECTIONS = [
     # ------------------------------------------------------------------ demo
-    {"n": 1, "title": "Overview", "budget": 20, "kind": "app", "start": "/?month=2026-11", "state": "base",
+    {"n": 1, "title": "Overview", "budget": 21, "kind": "app", "start": "/?month=2026-11", "state": "base",
      "beats": [
          {"t": 0, "say": "I built this tool for my fiancée Katie, who runs little classical studio. "
                          "It tracks finances to simplify Katie's first tax filing.",
@@ -56,8 +56,8 @@ SECTIONS = [
           "screen": "The month drop-down (set to November) lights up, then the revenue box, the expenses box, the profit box, and the by-category box, one at a time.",
           "steps": [["hl", "select[name=month]", 950], ["hl", ".totals .card:nth-child(1)", 1200],
                     ["hl", ".totals .card:nth-child(2)", 1200], ["hl", ".totals .card:nth-child(3)", 1200],
-                    ["hl", ".card::By category", 1200]]},
-         {"t": 16, "say": "It runs locally for privacy and ease of use.",
+                    ["hl", ".card::By category", 2200]]},
+         {"t": 17, "say": "The tool runs locally for privacy and for ease of use.",
           "screen": "The cursor moves to the right side of the middle of the screen and rests there.",
           "steps": [["park", 0.88, 0.5]]},
      ]},
@@ -191,13 +191,13 @@ SECTIONS = [
           "steps": [["scroll", "h2::Income and net profit"], ["check", "input[name=format][value=pdf]"],
                     ["addfield", "form[action*='tax/export']", "inline", "1"], ["click", "button::Download"]]},
      ]},
-    {"n": 9, "title": "Backup", "budget": 15, "kind": "app", "start": "/backup", "state": "deductions",
+    {"n": 9, "title": "Backup", "budget": 14, "kind": "app", "start": "/backup", "state": "deductions",
      "beats": [
          {"t": 0, "say": "The first time that Katie opens the tool each day, it saves a dated copy of her data, "
-                         "and she can restore any copy with a click.",
+                         "and restores copies with a click.",
           "screen": "Backup. The page title lights up, then the cursor moves to a Restore link.",
           "steps": [["hl", "h2::Back up your data", 1800], ["move", "button::Restore"]]},
-         {"t": 11, "say": "Summarizing her year takes minutes instead of a weekend.",
+         {"t": 10.3, "say": "Summarizing her year takes minutes instead of a weekend.",
           "screen": "Cursor rests on the page.",
           "steps": []},
      ]},

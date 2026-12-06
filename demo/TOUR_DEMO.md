@@ -71,7 +71,7 @@ The tables below come from `demo\tour_script.py`. The "Seconds" column counts fr
 
 ## Part 1: the demo (4:45, auto-played)
 
-### 1. Overview — 0:00 to 0:20 (20 seconds)
+### 1. Overview — 0:00 to 0:21 (21 seconds)
 
 **Get it ready:** on the demo's start page, click **Get section 1 ready**.
 
@@ -79,11 +79,11 @@ The tables below come from `demo\tour_script.py`. The "Seconds" column counts fr
 |---|---|---|
 | 0 | Overview for November. Only the title lights up, for the whole 10 seconds. | “I built this tool for my fiancée Katie, who runs little classical studio. It tracks finances to simplify Katie's first tax filing.” |
 | 10 | The month drop-down (set to November) lights up, then the revenue box, the expenses box, the profit box, and the by-category box, one at a time. | “Here's November revenue, spending, and profit, with spending broken out by category.” |
-| 16 | The cursor moves to the right side of the middle of the screen and rests there. | “It runs locally for privacy and ease of use.” |
+| 17 | The cursor moves to the right side of the middle of the screen and rests there. | “The tool runs locally for privacy and for ease of use.” |
 
-*43 words.*
+*45 words.*
 
-### 2. Add an expense by hand — 0:20 to 0:40 (20 seconds)
+### 2. Add an expense by hand — 0:21 to 0:41 (20 seconds)
 
 **Get it ready:** on the demo's start page, click **Get section 2 ready**.
 
@@ -94,7 +94,7 @@ The tables below come from `demo\tour_script.py`. The "Seconds" column counts fr
 
 *44 words.*
 
-### 3. Import a statement — 0:40 to 1:00 (20 seconds)
+### 3. Import a statement — 0:41 to 1:01 (20 seconds)
 
 **Get it ready:** on the demo's start page, click **Get section 3 ready**.
 
@@ -105,7 +105,7 @@ The tables below come from `demo\tour_script.py`. The "Seconds" column counts fr
 
 *44 words.*
 
-### 4. Merge duplicates — 1:00 to 1:40 (40 seconds)
+### 4. Merge duplicates — 1:01 to 1:41 (40 seconds)
 
 **Get it ready:** on the demo's start page, click **Get section 4 ready**.
 
@@ -118,7 +118,7 @@ The tables below come from `demo\tour_script.py`. The "Seconds" column counts fr
 
 *70 words.*
 
-### 5. Categorize — 1:40 to 2:45 (65 seconds)
+### 5. Categorize — 1:41 to 2:46 (65 seconds)
 
 **Get it ready:** on the demo's start page, click **Get section 5 ready**.
 
@@ -134,7 +134,7 @@ The tables below come from `demo\tour_script.py`. The "Seconds" column counts fr
 
 *122 words.*
 
-### 6. Receipts and search — 2:45 to 3:05 (20 seconds)
+### 6. Receipts and search — 2:46 to 3:06 (20 seconds)
 
 **Get it ready:** on the demo's start page, click **Get section 6 ready**.
 
@@ -145,7 +145,7 @@ The tables below come from `demo\tour_script.py`. The "Seconds" column counts fr
 
 *43 words.*
 
-### 7. Mileage and home studio — 3:05 to 3:50 (45 seconds)
+### 7. Mileage and home studio — 3:06 to 3:51 (45 seconds)
 
 **Get it ready:** on the demo's start page, click **Get section 7 ready**.
 
@@ -159,7 +159,7 @@ The tables below come from `demo\tour_script.py`. The "Seconds" column counts fr
 
 *94 words.*
 
-### 8. Profit and loss, and the tax export — 3:50 to 4:30 (40 seconds)
+### 8. Profit and loss, and the tax export — 3:51 to 4:31 (40 seconds)
 
 **Get it ready:** on the demo's start page, click **Get section 8 ready**.
 
@@ -172,16 +172,16 @@ The tables below come from `demo\tour_script.py`. The "Seconds" column counts fr
 
 *74 words.*
 
-### 9. Backup — 4:30 to 4:45 (15 seconds)
+### 9. Backup — 4:31 to 4:45 (14 seconds)
 
 **Get it ready:** on the demo's start page, click **Get section 9 ready**.
 
 | Seconds | On screen | Say |
 |---|---|---|
-| 0 | Backup. The page title lights up, then the cursor moves to a Restore link. | “The first time that Katie opens the tool each day, it saves a dated copy of her data, and she can restore any copy with a click.” |
-| 11 | Cursor rests on the page. | “Summarizing her year takes minutes instead of a weekend.” |
+| 0 | Backup. The page title lights up, then the cursor moves to a Restore link. | “The first time that Katie opens the tool each day, it saves a dated copy of her data, and restores copies with a click.” |
+| 10.3 | Cursor rests on the page. | “Summarizing her year takes minutes instead of a weekend.” |
 
-*36 words.*
+*33 words.*
 
 ## Part 2: the back end (1:15, auto-played)
 
