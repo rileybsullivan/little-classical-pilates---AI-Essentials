@@ -38,6 +38,7 @@
       <td class="check-cell">{% if not r.kind %}<input type="checkbox" name="ids" value="{{ r.id }}" form="bulk-form">{% endif %}</td>
       <td>{{ r.date }}</td>
       <td>{{ r.description }}{% if r.notes %}<div class="muted small">{{ r.notes }}</div>{% endif %}
+        {% if r.reasons %}<div class="muted small">Added by hand: {{ r.reasons|reason_labels|join(', ') }}</div>{% endif %}
         {% set n = receipt_counts.get(r.id, 0) %}
         <a class="clip {{ 'has' if n }}" href="{{ url_for('receipts', expense_id=r.id, back=request.full_path.rstrip('?')) }}">📎 {{ ('Receipts (' ~ n ~ ')') if n else 'Add receipt' }}</a>
       </td>

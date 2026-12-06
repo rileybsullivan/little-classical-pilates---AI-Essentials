@@ -13,6 +13,14 @@
       </select>
     </label>
     <label>Or a new category <input type="text" name="new_category"></label>
+    <details class="reasons">
+      <summary><strong>Reason(s) for manual entry</strong> <span class="muted small">(optional)</span></summary>
+      <p class="muted small">Charges on an imported statement arrive on their own, so skip them here. If you add one anyway, the tool offers to merge the two after the next import.</p>
+      {% for key, (label, hint) in reasons.items() %}
+      <label class="check"><input type="checkbox" name="reasons" value="{{ key }}"> {{ label }}
+        <span class="muted small">&mdash; {{ hint }}</span></label>
+      {% endfor %}
+    </details>
     <label>Notes <input type="text" name="notes"></label>
     <div class="dropzone" id="dropzone">
       <p><strong>Receipts (optional)</strong></p>

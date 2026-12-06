@@ -63,6 +63,7 @@ def create_app(db_path=None) -> Flask:
         top = db.get_undo(conn())
         just_changed = request.method == "GET" and request.endpoint not in ("static", "undo_last")             and top is not None and session.pop("undo_fresh", None) == top["id"]
         return {"pending": db.uncategorized_count(conn()),
+                "duplicate_count": len(db.possible_duplicates(conn())),
                 "charges_negative": db.charges_negative(conn()),
                 "undo": top,
                 "undo_bar": just_changed,
@@ -77,6 +78,8 @@ def create_app(db_path=None) -> Flask:
                 n = seconds // size
                 return f"{n} {unit}{'' if n == 1 else 's'} ago"
         return "just now"
+
+    app.add_template_filter(db.reason_labels, "reason_labels")
 
     @app.template_filter("money")
     @pass_context
@@ -470,7 +473,8 @@ def create_app(db_path=None) -> Flask:
             if category:
                 db.add_category(c, category)
             db.add_expense(c, request.form["date"], request.form["description"].strip(),
-                           amount, category, request.form.get("notes", "").strip())
+                           amount, category, request.form.get("notes", "").strip(),
+                           reasons=[k for k in request.form.getlist("reasons") if k in db.REASONS])
             expense_id = c.execute("SELECT last_insert_rowid()").fetchone()[0]
             added, problems = save_receipts(c, expense_id)
             c.commit()
@@ -480,7 +484,8 @@ def create_app(db_path=None) -> Flask:
                     flash(p)
                 return redirect(url_for("receipts", expense_id=expense_id))
             return redirect(url_for("expenses"))
-        return render_template("add.html", categories=db.categories(c), today=date.today().isoformat())
+        return render_template("add.html", categories=db.categories(c), today=date.today().isoformat(),
+                               reasons=db.REASONS)
 
     @app.route("/import", methods=["GET", "POST"])
     def import_csv():
@@ -510,9 +515,35 @@ def create_app(db_path=None) -> Flask:
             c.commit()
             skipped = len(parsed) - added
             flash(f"Imported {added} new charge(s)" + (f", skipped {skipped} duplicate(s)." if skipped else "."))
+            if added and db.possible_duplicates(c):  # something she entered by hand may be on this statement
+                return redirect(url_for("duplicates"))
             return redirect(url_for("categorize") if added else url_for("expenses"))
         return render_template("import.html", pdf_ready=pdf_import.available(), last_import_count=db.last_import_count(conn()),
                                imports=db.list_imports(conn()))
+
+    @app.get("/duplicates")
+    def duplicates():
+        c = conn()
+        return render_template("duplicates.html", pairs=db.possible_duplicates(c), window=db.DUPLICATE_WINDOW_DAYS,
+                               receipt_counts=db.receipt_counts(c))
+
+    @app.post("/duplicates/merge")
+    def merge_duplicate():
+        c = conn()
+        if db.merge_duplicate(c, int(request.form["manual_id"]), int(request.form["imported_id"])):
+            c.commit()
+            flash("Merged. The statement charge now has your receipts and notes.")
+        else:
+            flash("One of those charges no longer exists, so nothing changed.")
+        return redirect(url_for("duplicates"))
+
+    @app.post("/duplicates/keep")
+    def keep_duplicate():
+        c = conn()
+        db.keep_both(c, int(request.form["manual_id"]), int(request.form["imported_id"]))
+        c.commit()
+        flash("Kept both charges.")
+        return redirect(url_for("duplicates"))
 
     @app.post("/import/<int:batch>/delete")
     def delete_import(batch):

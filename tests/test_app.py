@@ -1103,3 +1103,56 @@ def test_clearing_search_returns_to_origin_page(searchable):
     assert back.status_code == 302 and back.headers["Location"] == "/expenses?month=2026-11"
     for bad in ("https://evil.example", "//evil.example", "/search?q=x"):
         assert searchable.get("/search", query_string={"q": "", "from": bad}).status_code == 200
+
+
+def test_manual_expense_saves_and_shows_reasons(client):
+    client.post("/add", data={"date": "2026-11-01", "description": "Studio rent", "amount": "40",
+                              "reasons": ["cash", "mileage", "bogus"]})
+    page = client.get("/expenses").data
+    assert b"Paid in cash, Mileage" in page and b"bogus" not in page
+    assert b"Reason(s) for manual entry" in client.get("/add").data
+
+
+def _import_csv(client, body):
+    return client.post("/import", data={"file": (BytesIO(body), "c.csv"), "purchases_are": "positive"},
+                       content_type="multipart/form-data")
+
+
+def test_merge_keeps_receipt_notes_category_and_removes_hand_entry(client, tmp_path):
+    png = b"\x89PNG\r\n\x1a\n" + b"0" * 20
+    client.post("/add", data={"date": "2026-11-28", "description": "Reformer springs", "amount": "40",
+                              "category": "Supplies", "notes": "for studio A",
+                              "files": (BytesIO(png), "r.png")}, content_type="multipart/form-data")
+    r = _import_csv(client, b"Date,Description,Amount\n12/01/2026,BALLET SUPPLY #4821,40\n12/02/2026,OTHER,9\n")
+    assert r.status_code == 302 and r.headers["Location"].endswith("/duplicates")
+    page = client.get("/duplicates").data
+    assert b"Reformer springs" in page and b"BALLET SUPPLY #4821" in page and b"OTHER" not in page
+
+    c = db.connect(tmp_path / "test.db")
+    man = c.execute("SELECT id FROM expenses WHERE source='manual'").fetchone()["id"]
+    imp = c.execute("SELECT id FROM expenses WHERE description='BALLET SUPPLY #4821'").fetchone()["id"]
+    c.close()
+    client.post("/duplicates/merge", data={"manual_id": man, "imported_id": imp})
+
+    c = db.connect(tmp_path / "test.db")
+    assert c.execute("SELECT COUNT(*) FROM expenses WHERE source='manual'").fetchone()[0] == 0
+    row = c.execute("SELECT * FROM expenses WHERE id=?", (imp,)).fetchone()
+    assert row["date"] == "2026-12-01" and row["category"] == "Supplies"
+    assert "for studio A" in row["notes"] and "Reformer springs" in row["notes"]
+    assert c.execute("SELECT COUNT(*) FROM receipts WHERE expense_id=?", (imp,)).fetchone()[0] == 1
+    assert db.possible_duplicates(c) == []
+    c.close()
+
+
+def test_keep_both_stops_asking_and_far_dates_never_match(client, tmp_path):
+    client.post("/add", data={"date": "2026-11-01", "description": "Cash thing", "amount": "25"})
+    client.post("/add", data={"date": "2026-11-20", "description": "Cash far", "amount": "30"})
+    _import_csv(client, b"Date,Description,Amount\n11/03/2026,CARD A,25\n11/03/2026,CARD B,30\n")
+    c = db.connect(tmp_path / "test.db")
+    pairs = db.possible_duplicates(c)
+    assert [p["manual"]["description"] for p in pairs] == ["Cash thing"]  # 30 is 17 days away
+    client.post("/duplicates/keep", data={"manual_id": pairs[0]["manual"]["id"],
+                                          "imported_id": pairs[0]["imported"]["id"]})
+    assert db.possible_duplicates(c) == []
+    assert c.execute("SELECT COUNT(*) FROM expenses").fetchone()[0] == 4
+    c.close()

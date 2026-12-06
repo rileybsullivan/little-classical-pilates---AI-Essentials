@@ -91,7 +91,8 @@ CREATE TABLE IF NOT EXISTS expenses (
     notes TEXT NOT NULL DEFAULT '',
     source TEXT NOT NULL DEFAULT 'manual',
     kind TEXT,                     -- NULL = business expense; 'revenue' = income; 'personal' = ignored
-    batch INTEGER                  -- which CSV import added it (NULL = the first import, or manual)
+    batch INTEGER,                 -- which CSV import added it (NULL = the first import, or manual)
+    reasons TEXT                   -- why she added it by hand: comma-separated REASONS keys (NULL = none given)
 );
 CREATE INDEX IF NOT EXISTS idx_expenses_date ON expenses(date);
 CREATE TABLE IF NOT EXISTS receipts (
@@ -103,6 +104,12 @@ CREATE TABLE IF NOT EXISTS receipts (
     added_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_receipts_expense ON receipts(expense_id);
+-- Pairs (a hand-entered expense, an imported charge) that she said are different purchases.
+CREATE TABLE IF NOT EXISTS not_duplicates (
+    manual_id INTEGER NOT NULL,
+    imported_id INTEGER NOT NULL,
+    PRIMARY KEY (manual_id, imported_id)
+);
 -- The last few actions that can be undone, newest (highest id) first to be reversed.
 CREATE TABLE IF NOT EXISTS undo_history (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -187,7 +194,7 @@ def connect(path: Path | str | None = None) -> sqlite3.Connection:
                      "SELECT action, label, created_at, payload FROM undo_log")
         conn.execute("DROP TABLE undo_log")
     existing =[r["name"] for r in conn.execute("PRAGMA table_info(expenses)")]
-    for column, sql_type in (("kind", "TEXT"), ("batch", "INTEGER")):
+    for column, sql_type in (("kind", "TEXT"), ("batch", "INTEGER"), ("reasons", "TEXT")):
         if column not in existing:  # databases created before this column existed
             conn.execute(f"ALTER TABLE expenses ADD COLUMN {column} {sql_type}")
     if "tax_line" not in [r["name"] for r in conn.execute("PRAGMA table_info(categories)")]:
@@ -504,8 +511,24 @@ def delete_import(conn: sqlite3.Connection, batch: int) -> int:
     return deleted
 
 
+# Why an expense gets entered by hand: key -> (label, hint). The keys go in the database, so keep them stable.
+REASONS = {
+    "cash": ("Paid in cash", "No bank or card record exists."),
+    "venmo-zelle": ("Paid with Venmo or Zelle", "She does not import that account."),
+    "personal-card": ("Paid with a personal card or check", "She does not import that statement."),
+    "mileage": ("Mileage", "Miles driven times the IRS rate. No charge exists."),
+    "partial": ("Business share of a mixed purchase", "Phone, internet, home office, or a split receipt."),
+    "not-yet": ("Statement has not arrived yet", "When the statement arrives, the tool offers to merge the two."),
+}
+
+
+def reason_labels(keys: str | None) -> list[str]:
+    """Turn a stored comma-separated reasons string into display labels."""
+    return [REASONS[k][0] for k in (keys or "").split(",") if k in REASONS]
+
+
 def add_expense(conn, date, description, amount, category=None, notes="", source="manual",
-                batch=None, skip_duplicates=True) -> bool:
+                batch=None, skip_duplicates=True, reasons=None) -> bool:
     """Insert an expense. Imported rows that already exist (same date/description/amount/source) are skipped."""
     if source != "manual" and skip_duplicates:
         dup = conn.execute(
@@ -515,8 +538,9 @@ def add_expense(conn, date, description, amount, category=None, notes="", source
         if dup:
             return False
     conn.execute(
-        "INSERT INTO expenses (date, description, amount, category, notes, source, batch) VALUES (?,?,?,?,?,?,?)",
-        (date, description, amount, category or None, notes, source, batch),
+        "INSERT INTO expenses (date, description, amount, category, notes, source, batch, reasons) "
+        "VALUES (?,?,?,?,?,?,?,?)",
+        (date, description, amount, category or None, notes, source, batch, ",".join(reasons or []) or None),
     )
     return True
 
@@ -535,6 +559,66 @@ def add_imported(conn, rows, source, batch) -> int:
         for _ in range(max(0, n - have)):
             added += add_expense(conn, date, desc, amt, source=source, batch=batch, skip_duplicates=False)
     return added
+
+
+DUPLICATE_WINDOW_DAYS = 7  # a card usually posts a purchase within a few days, so allow a week
+
+
+def possible_duplicates(conn: sqlite3.Connection) -> list[dict]:
+    """Hand-entered expenses that may be the same purchase as an imported charge.
+
+    A pair matches when the amounts are equal and the dates are within DUPLICATE_WINDOW_DAYS. The
+    description never counts, because her own words ("Reformer springs") differ from the bank's.
+    Each expense appears in at most one pair (closest dates first), and pairs she marked as
+    different are skipped. Each item is {"manual": row, "imported": row, "days_apart": int}.
+    """
+    pairs = conn.execute(
+        "SELECT m.id AS mid, i.id AS iid, CAST(ABS(julianday(m.date) - julianday(i.date)) AS INTEGER) AS gap "
+        "FROM expenses m JOIN expenses i ON ROUND(m.amount, 2) = ROUND(i.amount, 2) "
+        "WHERE m.source = 'manual' AND i.source = 'card-import' AND m.kind IS NULL AND i.kind IS NULL "
+        "AND ABS(julianday(m.date) - julianday(i.date)) <= ? "
+        "AND NOT EXISTS (SELECT 1 FROM not_duplicates n WHERE n.manual_id = m.id AND n.imported_id = i.id) "
+        "ORDER BY gap, m.id, i.id", (DUPLICATE_WINDOW_DAYS,)).fetchall()
+    used_manual, used_imported, found = set(), set(), []
+    for p in pairs:
+        if p["mid"] in used_manual or p["iid"] in used_imported:
+            continue
+        used_manual.add(p["mid"])
+        used_imported.add(p["iid"])
+        found.append({"manual": conn.execute("SELECT * FROM expenses WHERE id=?", (p["mid"],)).fetchone(),
+                      "imported": conn.execute("SELECT * FROM expenses WHERE id=?", (p["iid"],)).fetchone(),
+                      "days_apart": p["gap"]})
+    found.sort(key=lambda f: (f["imported"]["date"], f["imported"]["id"]), reverse=True)
+    return found
+
+
+def merge_duplicate(conn: sqlite3.Connection, manual_id: int, imported_id: int) -> bool:
+    """Fold a hand-entered expense into the imported charge that is the same purchase.
+
+    The imported charge stays (its date, description, and amount come from the statement, and a
+    re-import still recognizes it). It receives everything she added by hand: all receipts, her notes,
+    her description when it differs (as a note), and her category when the charge has none.
+    The hand-entered copy is then deleted. Returns False, changing nothing, if either side is gone.
+    """
+    man = conn.execute("SELECT * FROM expenses WHERE id=? AND source='manual'", (manual_id,)).fetchone()
+    imp = conn.execute("SELECT * FROM expenses WHERE id=? AND source='card-import'", (imported_id,)).fetchone()
+    if man is None or imp is None:
+        return False
+    notes = [n for n in (imp["notes"], man["notes"]) if n]
+    if man["description"].strip().lower() != imp["description"].strip().lower():
+        notes.append(f'Entered by hand as "{man["description"]}"')
+    conn.execute("UPDATE receipts SET expense_id=? WHERE expense_id=?", (imported_id, manual_id))
+    conn.execute("UPDATE expenses SET notes=?, category=COALESCE(category, ?) WHERE id=?",
+                 ("; ".join(notes), man["category"], imported_id))
+    conn.execute("DELETE FROM not_duplicates WHERE manual_id=? OR imported_id=?", (manual_id, manual_id))
+    conn.execute("DELETE FROM expenses WHERE id=?", (manual_id,))
+    return True
+
+
+def keep_both(conn: sqlite3.Connection, manual_id: int, imported_id: int) -> None:
+    """Remember that these two are different purchases, so the tool stops asking about the pair."""
+    conn.execute("INSERT OR IGNORE INTO not_duplicates (manual_id, imported_id) VALUES (?, ?)",
+                 (manual_id, imported_id))
 
 
 def revenue_total(conn: sqlite3.Connection, date_prefix: str) -> float:

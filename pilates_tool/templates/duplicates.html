@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card">
+  <h2>Is this the same purchase?</h2>
+  <p class="muted">Each pair below has the same amount, with dates within {{ window }} days of each other. The first charge is one you added by hand.
+     The second came from an imported statement.</p>
+  <p class="muted"><strong>Merge</strong> keeps the statement charge and moves your receipts, notes, and category onto it, then deletes your hand-entered copy.
+     <strong>Keep both</strong> treats them as different purchases, and the tool stops asking about that pair.</p>
+</div>
+{% for p in pairs %}
+{% set m = p.manual %}{% set i = p.imported %}
+<div class="card">
+  <div class="choices">
+    <div class="choice">
+      <strong>You added by hand</strong>
+      <div>{{ m.date }} &middot; {{ m.amount|money }}</div>
+      <div>{{ m.description }}</div>
+      {% if m.notes %}<div class="muted small">Note: {{ m.notes }}</div>{% endif %}
+      {% if m.category %}<div class="muted small">Category: {{ m.category }}</div>{% endif %}
+      {% set n = receipt_counts.get(m.id, 0) %}
+      {% if n %}<div class="muted small">📎 {{ n }} receipt{{ '' if n == 1 else 's' }}</div>{% endif %}
+    </div>
+    <div class="choice">
+      <strong>On the statement</strong>
+      <div>{{ i.date }} &middot; {{ i.amount|money }}</div>
+      <div>{{ i.description }}</div>
+      {% if i.category %}<div class="muted small">Category: {{ i.category }}</div>{% endif %}
+    </div>
+  </div>
+  <p class="muted small">{{ 'Same day.' if p.days_apart == 0 else (p.days_apart ~ ' day' ~ ('' if p.days_apart == 1 else 's') ~ ' apart.') }}</p>
+  <div class="actions">
+    <form method="post" action="{{ url_for('merge_duplicate') }}">
+      <input type="hidden" name="manual_id" value="{{ m.id }}"><input type="hidden" name="imported_id" value="{{ i.id }}">
+      <button type="submit">Same purchase &mdash; merge</button>
+    </form>
+    <form method="post" action="{{ url_for('keep_duplicate') }}">
+      <input type="hidden" name="manual_id" value="{{ m.id }}"><input type="hidden" name="imported_id" value="{{ i.id }}">
+      <button type="submit" class="secondary">Different purchases &mdash; keep both</button>
+    </form>
+  </div>
+</div>
+{% else %}
+<div class="card"><p class="muted">Nothing to review. No hand-entered expense matches an imported charge.
+   <a href="{{ url_for('categorize') }}">Back to categorizing &rarr;</a></p></div>
+{% endfor %}
+{% endblock %}

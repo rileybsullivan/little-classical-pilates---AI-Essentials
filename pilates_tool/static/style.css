@@ -104,3 +104,7 @@ table.help td:first-child { white-space: nowrap; }
 .learn-dialog h2 { margin-top: 0; }
 .learn-scroll { max-height: 40vh; overflow-y: auto; margin-bottom: 12px; }
 .undo-queue { margin: 0 0 16px; padding-left: 20px; }
+
+.reasons { max-width: 420px; border: 1px solid #ddd; border-radius: 6px; padding: .5rem .75rem; }
+.reasons summary { cursor: pointer; }
+.stack .reasons label.check { display: block; max-width: none; margin: .4rem 0; font-weight: normal; }

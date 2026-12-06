@@ -49,6 +49,12 @@
     <a href="{{ url_for('categorize') }}">Categorize &rarr;</a>
   </div>
   {% endif %}
+  {% if duplicate_count and request.endpoint != 'duplicates' %}
+  <div class="reminder">
+    <strong>{{ duplicate_count }}</strong> expense{{ '' if duplicate_count == 1 else 's' }} you added by hand may also be on an imported statement.
+    <a href="{{ url_for('duplicates') }}">Review &rarr;</a>
+  </div>
+  {% endif %}
   {% if undo_bar %}
   <div class="undo-bar">
     <span><strong>Last action:</strong> {{ undo.label }}.</span>
