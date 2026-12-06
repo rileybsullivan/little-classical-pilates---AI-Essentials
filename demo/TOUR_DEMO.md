@@ -1,6 +1,6 @@
 # Six-minute video: demo (4:45) and back end (1:15)
 
-The video has two parts. Part 1 is an **auto-played demo** of the tool, in nine sections you record one at a time. Part 2 is a **walk through the code**, in three sections you show by hand. A prompter window shows you what to say and times each line, so you never need to look at this file while you record.
+The video has two parts. Part 1 is an **auto-played demo** of the tool, in nine sections. Part 2 is an **auto-played walk through the code**, in three more. You record all twelve one at a time. A prompter window shows you what to say and times each line, so you never need to look at this file while you record.
 
 ## Record a section
 
@@ -14,7 +14,7 @@ The video has two parts. Part 1 is an **auto-played demo** of the tool, in nine 
 
 The prompter shows a clock and a bar. If the bar stays green when the demo stops, you finished on time. The prompter also reports when the auto-play finished.
 
-**Part 2 sections** (10 to 12) do not auto-play. Click **Open prompter** instead, press **Space**, and open the file or terminal named in the yellow cue.
+**Part 2 sections** (10 to 12) work the same way. Their demo window shows read-only pages the demo builds from the real project files: the README table, source code with line numbers and a highlighted block, the real `git log`, the real test results, and your two preference files. You do not open an editor, GitHub, or a terminal.
 
 ## Time budget
 
@@ -42,9 +42,8 @@ The demo gave up 75 seconds from the original six-minute tour. Merge duplicates 
 - **Close the older demo windows.** Another black demo window on port 5001 makes the new one refuse to start, and it says so.
 - **Zoom the browser to 110 or 125 percent** (Ctrl and +) on the demo window so viewers can read the amounts. The auto-player works at any zoom.
 - **Hide the bookmarks bar** and close other tabs in the demo window.
-- **Run `pytest -q` once** before section 12, so the terminal shows the passing tests.
-- **Open these in your editor before sections 10 and 11:** `README.md`, `pilates_tool\web.py`, `db.py`, `tax_export.py`, `backup.py`, and `pdf_import.py`. Use the line numbers in the script.
-- **Cover personal details in section 12.** The memory index line for Katie mentions her housing. Show only `feedback_active-voice.md` and `feedback_oxford-commas.md`.
+- **Give section 12 a moment.** The demo runs the tests in the background when it starts (about 15 seconds), so section 12 shows real results.
+- **Personal details are already handled in section 12.** The preferences page shows only `feedback_active-voice.md` and `feedback_oxford-commas.md`, not the note about Katie.
 
 ## If something goes wrong
 
@@ -74,7 +73,7 @@ The tables below come from `demo\tour_script.py`. The "Seconds" column counts fr
 
 ### 1. Overview — 0:00 to 0:20 (20 seconds)
 
-**Get it ready:** on the demo's start page, click **Get section 1 ready**. The tool sets up the exact state this section starts from.
+**Get it ready:** on the demo's start page, click **Get section 1 ready**.
 
 | Seconds | On screen | Say |
 |---|---|---|
@@ -86,7 +85,7 @@ The tables below come from `demo\tour_script.py`. The "Seconds" column counts fr
 
 ### 2. Add an expense by hand — 0:20 to 0:40 (20 seconds)
 
-**Get it ready:** on the demo's start page, click **Get section 2 ready**. The tool sets up the exact state this section starts from.
+**Get it ready:** on the demo's start page, click **Get section 2 ready**.
 
 | Seconds | On screen | Say |
 |---|---|---|
@@ -97,7 +96,7 @@ The tables below come from `demo\tour_script.py`. The "Seconds" column counts fr
 
 ### 3. Import a statement — 0:40 to 1:00 (20 seconds)
 
-**Get it ready:** on the demo's start page, click **Get section 3 ready**. The tool sets up the exact state this section starts from.
+**Get it ready:** on the demo's start page, click **Get section 3 ready**.
 
 | Seconds | On screen | Say |
 |---|---|---|
@@ -108,7 +107,7 @@ The tables below come from `demo\tour_script.py`. The "Seconds" column counts fr
 
 ### 4. Merge duplicates — 1:00 to 1:40 (40 seconds)
 
-**Get it ready:** on the demo's start page, click **Get section 4 ready**. The tool sets up the exact state this section starts from.
+**Get it ready:** on the demo's start page, click **Get section 4 ready**.
 
 | Seconds | On screen | Say |
 |---|---|---|
@@ -121,7 +120,7 @@ The tables below come from `demo\tour_script.py`. The "Seconds" column counts fr
 
 ### 5. Categorize — 1:40 to 2:45 (65 seconds)
 
-**Get it ready:** on the demo's start page, click **Get section 5 ready**. The tool sets up the exact state this section starts from.
+**Get it ready:** on the demo's start page, click **Get section 5 ready**.
 
 | Seconds | On screen | Say |
 |---|---|---|
@@ -137,7 +136,7 @@ The tables below come from `demo\tour_script.py`. The "Seconds" column counts fr
 
 ### 6. Receipts and search — 2:45 to 3:05 (20 seconds)
 
-**Get it ready:** on the demo's start page, click **Get section 6 ready**. The tool sets up the exact state this section starts from.
+**Get it ready:** on the demo's start page, click **Get section 6 ready**.
 
 | Seconds | On screen | Say |
 |---|---|---|
@@ -148,7 +147,7 @@ The tables below come from `demo\tour_script.py`. The "Seconds" column counts fr
 
 ### 7. Mileage and home studio — 3:05 to 3:50 (45 seconds)
 
-**Get it ready:** on the demo's start page, click **Get section 7 ready**. The tool sets up the exact state this section starts from.
+**Get it ready:** on the demo's start page, click **Get section 7 ready**.
 
 | Seconds | On screen | Say |
 |---|---|---|
@@ -162,7 +161,7 @@ The tables below come from `demo\tour_script.py`. The "Seconds" column counts fr
 
 ### 8. Profit and loss, and the tax export — 3:50 to 4:30 (40 seconds)
 
-**Get it ready:** on the demo's start page, click **Get section 8 ready**. The tool sets up the exact state this section starts from.
+**Get it ready:** on the demo's start page, click **Get section 8 ready**.
 
 | Seconds | On screen | Say |
 |---|---|---|
@@ -175,7 +174,7 @@ The tables below come from `demo\tour_script.py`. The "Seconds" column counts fr
 
 ### 9. Backup — 4:30 to 4:45 (15 seconds)
 
-**Get it ready:** on the demo's start page, click **Get section 9 ready**. The tool sets up the exact state this section starts from.
+**Get it ready:** on the demo's start page, click **Get section 9 ready**.
 
 | Seconds | On screen | Say |
 |---|---|---|
@@ -184,40 +183,46 @@ The tables below come from `demo\tour_script.py`. The "Seconds" column counts fr
 
 *36 words.*
 
-## Part 2: the back end (1:15, shown by hand)
+## Part 2: the back end (1:15, auto-played)
 
-You do not use the auto-player here. Open each file, scroll to the spot named, and read the line. The prompter window still times each line for you.
+These sections auto-play too. The demo window shows read-only pages built from the real project files (the README table, source code with line numbers, the git log, the test results, and your two preference files).
 
 ### 10. Back end: the layout — 0:00 to 0:25 (25 seconds)
 
+**Get it ready:** on the demo's start page, click **Get section 10 ready**.
+
 | Seconds | On screen | Say |
 |---|---|---|
-| 0 | README.md, project layout table (lines 62 to 72). Drag your cursor down the table. | “Now the back end: the README's layout table maps every piece.” |
-| 4.5 | pilates_tool/web.py. Scroll the route list, such as the categorize route near line 144. | “A statement enters through the pages in web.py.” |
-| 9 | pilates_tool/db.py. Scroll through the function list, or use the outline panel. | “db.py stores it, along with undo and merging.” |
-| 13 | pilates_tool/tax_export.py. Stop at to_csv (line 52) and to_pdf (line 83). | “tax_export.py turns it into her Schedule C report,” |
-| 17.5 | pilates_tool/backup.py. Stop at run_backup (line 63) and restore (line 123). | “and backup.py copies Katie's data file to her selected folder.” |
+| 0 | The README's project-layout table lights up. | “Now the back end: the README's layout table maps every piece.” |
+| 4.5 | web.py opens at the categorize page (line 144). | “A statement enters through the pages in web.py.” |
+| 9 | db.py opens at the merge function (line 632). | “db.py stores it, along with undo and merging.” |
+| 13 | tax_export.py opens at the CSV report function (line 52). | “tax_export.py turns it into her Schedule C report,” |
+| 17.5 | backup.py opens at the backup function (line 63), then the restore function (line 123). | “and backup.py copies Katie's data file to her selected folder.” |
 
 *49 words.*
 
 ### 11. Back end: privacy and trust — 0:25 to 1:00 (35 seconds)
 
+**Get it ready:** on the demo's start page, click **Get section 11 ready**.
+
 | Seconds | On screen | Say |
 |---|---|---|
-| 0 | pilates_tool/pdf_import.py, parse at line 151. Point at the return type, then at the final return (line 207). | “I made privacy a design choice. The PDF parser returns only dates, descriptions, and amounts. The tool doesn't retain the PDF.” |
-| 8.5 | pilates_tool/pdf_import.py, scrub at lines 39 to 48. | “The scrub function strips emails, phone numbers, and account numbers from descriptions.” |
-| 14 | pilates_tool/db.py, explain_charges at line 346, then the reason text at line 303. | “Each suggestion explains itself. explain_charges returns a category and justification, for example, you categorized eleven of eleven past Acuity charges as Software.” |
-| 24 | pilates_tool/db.py, snapshot_states at line 752, then _edited_reason at line 786. | “Undo builds trust in the same way. snapshot_states saves charges before Katie's changes. Undo skips charges that she's edited since.” |
+| 0 | pdf_import.py at the parse function (line 151). Its first line says it returns only date, description, and amount. | “I made privacy a design choice. The PDF parser returns only dates, descriptions, and amounts. The tool doesn't retain the PDF.” |
+| 8.5 | pdf_import.py at the scrub function (lines 39 to 48). | “The scrub function strips emails, phone numbers, and account numbers from descriptions.” |
+| 14 | db.py at explain_charges (line 346), then the sentence it writes (line 303). | “Each suggestion explains itself. explain_charges returns a category and justification, for example, you categorized eleven of eleven past Acuity charges as Software.” |
+| 24 | db.py at snapshot_states (line 752), then the check for edited charges (line 786). | “Undo builds trust in the same way. snapshot_states saves charges before Katie's changes. Undo skips charges that she's edited since.” |
 
 *75 words.*
 
 ### 12. How I built the back end — 1:00 to 1:15 (15 seconds)
 
+**Get it ready:** on the demo's start page, click **Get section 12 ready**.
+
 | Seconds | On screen | Say |
 |---|---|---|
-| 0 | Terminal: git log --oneline. Scroll the nineteen commits. | “I built the back end in chunks. The git log shows each feature as a commit.” |
-| 6.5 | Terminal: pytest -q (run it once beforehand), or tests/test_app.py in the editor. | “94 automated tests confirm it works.” |
-| 9 | The two feedback files in the memory folder: feedback_active-voice.md and feedback_oxford-commas.md. | “My saved preferences, such as active voice and Oxford commas, shaped sentences that Claude wrote.” |
+| 0 | The project's real git log, newest commit first. | “I built the back end in chunks. The git log shows each feature as a commit.” |
+| 6.5 | The real output of the test run (it runs when the demo starts). | “94 automated tests confirm it works.” |
+| 9 | The two saved-preference files, one after the other. | “My saved preferences, such as active voice and Oxford commas, shaped sentences that Claude wrote.” |
 
 *37 words.*
 

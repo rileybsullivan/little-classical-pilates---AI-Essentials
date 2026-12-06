@@ -9,7 +9,7 @@ Run  python demo\tour_script.py          to check the timing of every line (word
 Run  python demo\tour_script.py --write  to rewrite the script table in demo\TOUR_DEMO.md.
 
 A section's "beats" start at `t` seconds. `say` is the narration, `screen` describes what the viewer sees,
-and `steps` are the auto-player's actions (empty for the code sections, which you show by hand).
+and `steps` are the auto-player's actions (the back-end sections use the demo's read-only code pages).
 
 Step vocabulary (a target is "css" or "css::text", and "a >> b" means "b inside a"):
   hl target ms        outline an element for ms
@@ -36,6 +36,12 @@ HERE = Path(__file__).resolve().parent
 WORDS_PER_SECOND_LIMIT = 2.5   # faster than this is hard to say naturally
 
 NAV = "nav a::"
+
+
+def view(file: str, lines: str) -> str:
+    """A link to the demo's read-only code page, with a highlighted block of lines."""
+    return f"/__demo/code?file={file}&lines={lines}"
+
 
 SECTIONS = [
     # ------------------------------------------------------------------ demo
@@ -193,43 +199,57 @@ SECTIONS = [
           "steps": []},
      ]},
     # ------------------------------------------------------------------ back end (shown by hand)
-    {"n": 10, "title": "Back end: the layout", "budget": 25, "kind": "code",
+    {"n": 10, "title": "Back end: the layout", "budget": 25, "kind": "app", "start": "/__demo/readme",
      "beats": [
          {"t": 0, "say": "Now the back end: the README's layout table maps every piece.",
-          "screen": "README.md, project layout table (lines 62 to 72). Drag your cursor down the table.", "steps": []},
+          "screen": "The README's project-layout table lights up.",
+          "steps": [["hl", "table", 4000]]},
          {"t": 4.5, "say": "A statement enters through the pages in web.py.",
-          "screen": "pilates_tool/web.py. Scroll the route list, such as the categorize route near line 144.", "steps": []},
+          "screen": "web.py opens at the categorize page (line 144).",
+          "steps": [["goto", view("pilates_tool/web.py", "144-150")], ["hl", "#focus", 3300]]},
          {"t": 9, "say": "db.py stores it, along with undo and merging.",
-          "screen": "pilates_tool/db.py. Scroll through the function list, or use the outline panel.", "steps": []},
+          "screen": "db.py opens at the merge function (line 632).",
+          "steps": [["goto", view("pilates_tool/db.py", "632-638")], ["hl", "#focus", 2900]]},
          {"t": 13, "say": "tax_export.py turns it into her Schedule C report,",
-          "screen": "pilates_tool/tax_export.py. Stop at to_csv (line 52) and to_pdf (line 83).", "steps": []},
+          "screen": "tax_export.py opens at the CSV report function (line 52).",
+          "steps": [["goto", view("pilates_tool/tax_export.py", "52-56")], ["hl", "#focus", 3400]]},
          {"t": 17.5, "say": "and backup.py copies Katie's data file to her selected folder.",
-          "screen": "pilates_tool/backup.py. Stop at run_backup (line 63) and restore (line 123).", "steps": []},
+          "screen": "backup.py opens at the backup function (line 63), then the restore function (line 123).",
+          "steps": [["goto", view("pilates_tool/backup.py", "63-66")], ["hl", "#focus", 2600],
+                    ["goto", view("pilates_tool/backup.py", "123-126")], ["hl", "#focus", 2600]]},
      ]},
-    {"n": 11, "title": "Back end: privacy and trust", "budget": 35, "kind": "code",
+    {"n": 11, "title": "Back end: privacy and trust", "budget": 35, "kind": "app",
+     "start": view("pilates_tool/pdf_import.py", "151-152"),
      "beats": [
-         {"t": 0, "say": "I made privacy a design choice. The PDF parser returns only dates, descriptions, "
-                         "and amounts. The tool doesn't retain the PDF.",
-          "screen": "pilates_tool/pdf_import.py, parse at line 151. Point at the return type, then at the final return (line 207).",
-          "steps": []},
+         {"t": 0, "say": "I made privacy a design choice. The PDF parser returns only dates, descriptions, and amounts. "
+                         "The tool doesn't retain the PDF.",
+          "screen": "pdf_import.py at the parse function (line 151). Its first line says it returns only date, description, and amount.",
+          "steps": [["hl", "#focus", 7500]]},
          {"t": 8.5, "say": "The scrub function strips emails, phone numbers, and account numbers from descriptions.",
-          "screen": "pilates_tool/pdf_import.py, scrub at lines 39 to 48.", "steps": []},
+          "screen": "pdf_import.py at the scrub function (lines 39 to 48).",
+          "steps": [["goto", view("pilates_tool/pdf_import.py", "39-48")], ["hl", "#focus", 4300]]},
          {"t": 14, "say": "Each suggestion explains itself. explain_charges returns a category and justification, "
                           "for example, you categorized eleven of eleven past Acuity charges as Software.",
-          "screen": "pilates_tool/db.py, explain_charges at line 346, then the reason text at line 303.", "steps": []},
+          "screen": "db.py at explain_charges (line 346), then the sentence it writes (line 303).",
+          "steps": [["goto", view("pilates_tool/db.py", "346-349")], ["hl", "#focus", 4300],
+                    ["goto", view("pilates_tool/db.py", "302-304")], ["hl", "#focus", 3600]]},
          {"t": 24, "say": "Undo builds trust in the same way. snapshot_states saves charges before Katie's changes. "
                           "Undo skips charges that she's edited since.",
-          "screen": "pilates_tool/db.py, snapshot_states at line 752, then _edited_reason at line 786.", "steps": []},
+          "screen": "db.py at snapshot_states (line 752), then the check for edited charges (line 786).",
+          "steps": [["goto", view("pilates_tool/db.py", "752-759")], ["hl", "#focus", 4400],
+                    ["goto", view("pilates_tool/db.py", "786-797")], ["hl", "#focus", 4000]]},
      ]},
-    {"n": 12, "title": "How I built the back end", "budget": 15, "kind": "code",
+    {"n": 12, "title": "How I built the back end", "budget": 15, "kind": "app", "start": "/__demo/gitlog",
      "beats": [
          {"t": 0, "say": "I built the back end in chunks. The git log shows each feature as a commit.",
-          "screen": "Terminal: git log --oneline. Scroll the nineteen commits.", "steps": []},
+          "screen": "The project's real git log, newest commit first.",
+          "steps": [["hl", "#log", 6200]]},
          {"t": 6.5, "say": "94 automated tests confirm it works.",
-          "screen": "Terminal: pytest -q (run it once beforehand), or tests/test_app.py in the editor.", "steps": []},
+          "screen": "The real output of the test run (it runs when the demo starts).",
+          "steps": [["goto", "/__demo/tests"], ["hl", "#passed", 1500]]},
          {"t": 9, "say": "My saved preferences, such as active voice and Oxford commas, shaped sentences that Claude wrote.",
-          "screen": "The two feedback files in the memory folder: feedback_active-voice.md and feedback_oxford-commas.md.",
-          "steps": []},
+          "screen": "The two saved-preference files, one after the other.",
+          "steps": [["goto", "/__demo/prefs"], ["hl", "#pref-0", 2200], ["hl", "#pref-1", 2200]]},
      ]},
 ]
 
@@ -269,8 +289,8 @@ def check() -> int:
                 flag.append(f"ACTIONS NEED ~{work:.1f}s")
             problems += bool(flag)
             print(f"   t={b['t']:>4}  {words(b['say']):>2} words in {window:>4.1f}s = {wps:.2f}/s   actions ~{work:>4.1f}s  {' '.join(flag)}")
-    demo = sum(s["budget"] for s in SECTIONS if s["kind"] == "app")
-    code = sum(s["budget"] for s in SECTIONS if s["kind"] == "code")
+    demo = sum(s["budget"] for s in SECTIONS if s["n"] < 10)
+    code = sum(s["budget"] for s in SECTIONS if s["n"] >= 10)
     print(f"\nDemo total {demo} s (target {DEMO_SECONDS}), back end {code} s (target {CODE_SECONDS}), "
           f"video {demo + code} s")
     if demo != DEMO_SECONDS or code != CODE_SECONDS:
@@ -287,16 +307,14 @@ def markdown() -> str:
     for sec in SECTIONS:
         if sec["n"] == 10:
             start = 0   # the back end restarts its own clock
-            out.append("## Part 2: the back end (1:15, shown by hand)\n\n"
-                       "You do not use the auto-player here. Open each file, scroll to the spot named, and read the line. "
-                       "The prompter window still times each line for you.\n")
+            out.append("## Part 2: the back end (1:15, auto-played)\n\n"
+                       "These sections auto-play too. The demo window shows read-only pages built from the real project files "
+                       "(the README table, source code with line numbers, the git log, the test results, and your two preference files).\n")
         elif sec["n"] == 1:
             out.append("## Part 1: the demo (4:45, auto-played)\n")
         end = start + sec["budget"]
         out.append(f"### {sec['n']}. {sec['title']} — {clock(start)} to {clock(end)} ({sec['budget']} seconds)\n")
-        if sec["kind"] == "app":
-            out.append(f"**Get it ready:** on the demo's start page, click **Get section {sec['n']} ready**. "
-                       f"The tool sets up the exact state this section starts from.\n")
+        out.append(f"**Get it ready:** on the demo's start page, click **Get section {sec['n']} ready**.\n")
         rows = ["| Seconds | On screen | Say |", "|---|---|---|"]
         for b in sec["beats"]:
             t = f"{b['t']:g}"

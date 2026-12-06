@@ -12,6 +12,7 @@ from pathlib import Path
 
 from flask import Response, abort, redirect, request, send_file
 
+import code_views
 import tour_script
 from pilates_tool import db, deductions
 
@@ -63,10 +64,14 @@ def fast_forward(app, db_path, state: str) -> None:
 
 def install(app, db_path, build_base) -> None:
     sections = {s["n"]: s for s in tour_script.SECTIONS}
+    code_views.install(app)
+    shown = ("/__demo/readme", "/__demo/code", "/__demo/gitlog", "/__demo/tests", "/__demo/prefs")   # pages the player drives
 
     def ready(n: int) -> None:
         sec = sections.get(n) or abort(404)
-        if sec["kind"] != "app":
+        if sec.get("state") is None:   # the back-end pages need no data; section 12 needs the test results
+            if n == 12:
+                code_views.wait_for_tests()
             return
         failure = []
 
@@ -86,7 +91,7 @@ def install(app, db_path, build_base) -> None:
     @app.after_request
     def add_player(response):
         if (response.status_code == 200 and response.mimetype == "text/html"
-                and not request.path.startswith("/__demo/")):
+                and (not request.path.startswith("/__demo/") or request.path in shown)):
             body = response.get_data()
             if b"</body>" in body:
                 response.set_data(body.replace(b"</body>", b'<script src="/__demo/autoplay.js"></script></body>', 1))
