@@ -49,7 +49,7 @@ SECTIONS = [
     {"n": 1, "title": "Overview", "budget": 21, "kind": "app", "start": "/?month=2026-11", "state": "base",
      "beats": [
          {"t": 0, "say": "I built this tool for my fiancée Katie, who runs little classical studio. "
-                         "It tracks finances to simplify Katie's first tax filing.",
+                         "The tool tracks finances to simplify Katie's first tax filing.",
           "screen": "Overview for November. Only the title lights up, for the whole 10 seconds.",
           "steps": [["hl", "header h1", 9800]]},
          {"t": 10, "say": "Here's November revenue, spending, and profit, with spending broken out by category.",
