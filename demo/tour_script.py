@@ -175,7 +175,7 @@ SECTIONS = [
     {"n": 8, "title": "Profit and loss, and the tax export", "budget": 40, "kind": "app",
      "start": "/profit", "state": "deductions",
      "beats": [
-         {"t": 0, "say": "Katie's entries roll into the Profit and Loss page."
+         {"t": 0, "say": "Katie's entries roll into the Profit and Loss page. "
                          "The P&L page serves as a plain-language summary for every month of the year.",
           "screen": "Profit & Loss. The summary lights up, then the month-by-month table.",
           "steps": [["hl", "h2::How is the business doing", 4500], ["scroll", "h2::Month by month"],

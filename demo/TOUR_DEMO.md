@@ -165,7 +165,7 @@ The tables below come from `demo\tour_script.py`. The "Seconds" column counts fr
 
 | Seconds | On screen | Say |
 |---|---|---|
-| 0 | Profit & Loss. The summary lights up, then the month-by-month table. | “Katie's entries roll into the Profit and Loss page.The P&L page serves as a plain-language summary for every month of the year.” |
+| 0 | Profit & Loss. The summary lights up, then the month-by-month table. | “Katie's entries roll into the Profit and Loss page. The P&L page serves as a plain-language summary for every month of the year.” |
 | 10 | Tax Export. The Income and net profit table lights up. | “At the end of the year, Katie opens the Tax Export and selects the current year. The report starts with her gross receipts, her total expenses, and her net profit.” |
 | 21 | Scroll to the summary by line. Line 9 and line 30 light up in turn. | “Then the report covers each Schedule C line, with mileage listed on line 9 and home studio data listed on line 30.” |
 | 30 | PDF is ticked and Download is clicked. The PDF opens in the browser. | “Katie then downloads the tax export as a PDF or CSV to provide to her tax advisor for review.” |
