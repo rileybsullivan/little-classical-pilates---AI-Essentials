@@ -34,14 +34,14 @@ It opens in your browser at http://127.0.0.1:5000. Keep the terminal window open
 
 - **Categorize** – one page for every uncategorized charge. Charges the app is unsure about come first, one at a time (with a new-category box and an "always suggest this" option); below them, charges with a suggested category are grouped so she can approve them in bulk. Each suggestion says why the tool chose it. (Stripe, Acuity, NACAMS, Northwest, and Microsoft are pre-set, and the app learns new vendors.) She can also tick several charges and give them one category at once. A banner on every page and a count on the tab remind her until the list is empty.
 - **Same-vendor prompt** – after she categorizes a charge, the tool offers to apply that category to the same vendor's other charges.
-- **Revenue and not-business marks** – click **Revenue** on a deposit (or other income) to count it as revenue instead of an expense. Use **Not business** for things like transfers from her own account. Bulk marking works too. The **Revenue & Other** page lists everything marked either way and lets her send an item back to her expenses.
+- **Revenue and not-business marks** – click **Revenue** on a deposit (or other income) to count it as revenue instead of an expense. Use **Not business** for things like transfers from her own account. Bulk marking works too. She should label a refund as Not business, or leave it as an expense credit, so that her gross receipts stay accurate. The **Revenue & Other** page lists everything marked either way and lets her send an item back to her expenses.
 
 ### Looking at the numbers
 
 - **Overview / Expense Log** – monthly totals by category, a filterable list, and inline category changes. A link at the bottom of every page switches charges between showing as negative (−) and positive (+).
 - **Search** – the box at the top of every page searches vendors, notes, categories, amounts, dates, status, and receipt file names. Every word must match. Quote a phrase to match it exactly, use `>100`, `<=20`, or `$10-50` for amounts, `2026-11` or `11/2026` for dates, and words like `uncategorized`, `revenue`, `personal`, or `receipt` for status.
 - **Profit & loss** – the Overview shows revenue, spending, and net income for the month, and the Profit & loss page shows each month of a year, a plain-language summary, and a full profit & loss statement. Older "Deposit" labels became Revenue.
-- **Tax export** – pick a tax year and download a Schedule C expense report as CSV or PDF: a summary by Schedule C line, then the detail by her own categories. Each category has a Schedule C line (starting suggestions that she can change on that page).
+- **Tax export** – pick a tax year and download a Schedule C report as CSV or PDF: gross receipts, total expenses, and net profit, then a summary by Schedule C line, then the detail by her own categories. Each category has a Schedule C line (starting suggestions that she can change on that page).
 
 ### Receipts, undo, and backup
 

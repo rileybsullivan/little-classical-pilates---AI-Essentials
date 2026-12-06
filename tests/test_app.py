@@ -259,6 +259,30 @@ def test_csv_has_summary_then_detail(tmp_path):
     assert ",TOTAL EXPENSES,122.00" in text
 
 
+def test_tax_report_has_revenue_and_net(tmp_path):
+    conn = _seed_tax(tmp_path)
+    db.add_expense(conn, "2026-06-01", "Stripe deposit", 500.0)
+    db.add_expense(conn, "2025-06-01", "Old deposit", 300.0)
+    conn.execute("UPDATE expenses SET kind='revenue' WHERE description IN ('Stripe deposit', 'Old deposit')")
+    report = db.tax_report(conn, "2026")
+    assert report["revenue"] == 500.0  # 2025 deposit excluded
+    assert report["total"] == 122.0  # revenue stays out of expenses
+    assert report["net"] == 378.0
+
+
+def test_csv_and_pdf_include_income_section(tmp_path):
+    from pilates_tool import tax_export
+    conn = _seed_tax(tmp_path)
+    db.add_expense(conn, "2026-06-01", "Stripe deposit", 500.0)
+    conn.execute("UPDATE expenses SET kind='revenue' WHERE description='Stripe deposit'")
+    report = db.tax_report(conn, "2026")
+    text = tax_export.to_csv(report).decode("utf-8-sig")
+    assert text.index("INCOME AND NET PROFIT") < text.index("SUMMARY BY SCHEDULE C LINE")
+    assert "1,Gross receipts (charges labeled revenue),500.00" in text
+    assert "31,Net profit or loss,378.00" in text
+    assert tax_export.to_pdf(report).startswith(b"%PDF")
+
+
 def test_tax_page_and_downloads(tmp_path):
     _seed_tax(tmp_path)
     client = create_app(tmp_path / "t.db").test_client()

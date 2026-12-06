@@ -1,19 +1,28 @@
-"""Year-end Schedule C expense report as CSV or PDF.
+"""Year-end Schedule C report as CSV or PDF.
 
-Both formats have the same two parts: a summary by Schedule C line, then the detail by her own
-categories under each line. The report dict comes from db.tax_report().
+Both formats have the same three parts: income and net profit, a summary of expenses by
+Schedule C line, then the detail by her own categories under each line. The report dict comes from db.tax_report().
 """
 import csv
 import io
 
 BUSINESS_NAME = "little classical studio"
-NOTE = ("Amounts are money spent; refunds reduce them. Line numbers are for Schedule C (Form 1040): "
+NOTE = ("Expense amounts are money spent; refunds reduce them. Gross receipts count only the charges "
+        "you labeled as revenue, so label every deposit before you file. "
+        "Label a refund as Not business, or leave it as an expense credit, so that your gross receipts stay accurate. Line numbers are for Schedule C (Form 1040): "
         "confirm them against the current-year form. Treatment of startup costs, equipment "
         "(depreciation / section 179) and meals (generally 50% deductible) is for your tax preparer to decide.")
 UNASSIGNED_LABEL = "Not yet assigned a tax line"
 UNCATEGORIZED_LABEL = "Uncategorized charges"
 
 FORMATS = {"csv": ("text/csv; charset=utf-8", "csv"), "pdf": ("application/pdf", "pdf")}
+
+
+def _income_rows(report: dict) -> list[tuple[str, str, float]]:
+    """Schedule C Part I gross receipts (line 1), total expenses (line 28), and net profit (line 31)."""
+    return [("1", "Gross receipts (charges labeled revenue)", report["revenue"]),
+            ("28", "Total expenses", report["total"]),
+            ("31", "Net profit or loss", report["net"])]
 
 
 def _summary_rows(report: dict) -> list[tuple[str, str, float]]:
@@ -37,9 +46,14 @@ def _detail_rows(report: dict) -> list[tuple[str, str, str, float]]:
 def to_csv(report: dict) -> bytes:
     out = io.StringIO()
     w = csv.writer(out)
-    w.writerow([f"{BUSINESS_NAME} - Schedule C expense report"])
+    w.writerow([f"{BUSINESS_NAME} - Schedule C report"])
     w.writerow(["Tax year", report["year"]])
     w.writerow([NOTE])
+    w.writerow([])
+    w.writerow(["INCOME AND NET PROFIT"])
+    w.writerow(["Line", "Description", "Total"])
+    for key, name, total in _income_rows(report):
+        w.writerow([key, name, f"{total:.2f}"])
     w.writerow([])
     w.writerow(["SUMMARY BY SCHEDULE C LINE"])
     w.writerow(["Line", "Description", "Total"])
@@ -72,7 +86,7 @@ def to_pdf(report: dict) -> bytes:
     pdf.set_auto_page_break(True, margin=15)
     pdf.add_page()
     pdf.set_font("Helvetica", "B", 16)
-    pdf.cell(0, 8, t(f"{BUSINESS_NAME} - Schedule C expense report"), new_x="LMARGIN", new_y="NEXT")
+    pdf.cell(0, 8, t(f"{BUSINESS_NAME} - Schedule C report"), new_x="LMARGIN", new_y="NEXT")
     pdf.set_font("Helvetica", "", 11)
     pdf.cell(0, 7, t(f"Tax year {report['year']}"), new_x="LMARGIN", new_y="NEXT")
     pdf.set_font("Helvetica", "I", 8)
@@ -92,8 +106,14 @@ def to_pdf(report: dict) -> bytes:
             pdf.cell(width, 7, t(text), border="B", fill=fill, align=(aligns or "L" * len(cells))[i],
                      new_x="LMARGIN" if last else "RIGHT", new_y="NEXT" if last else "TOP")
 
-    heading("Summary by Schedule C line")
     widths = [18, 117, 45]
+    heading("Income and net profit")
+    row(["Line", "Description", "Total"], widths, bold=True, aligns="LLR", fill=True)
+    for key, name, total in _income_rows(report):
+        row([key, name, _money(total)], widths, bold=key == "31", aligns="LLR")
+    pdf.ln(6)
+
+    heading("Summary by Schedule C line")
     row(["Line", "Description", "Total"], widths, bold=True, aligns="LLR", fill=True)
     for key, name, total in _summary_rows(report):
         row([key, name, _money(total)], widths, aligns="LLR")

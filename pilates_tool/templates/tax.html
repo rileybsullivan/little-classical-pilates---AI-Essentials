@@ -25,8 +25,24 @@
     <label class="check"><input type="radio" name="format" value="pdf"> PDF (to print or email)</label>
     <div class="actions"><button type="submit">Download</button></div>
   </form>
-  <p class="muted small">Both contain a summary by Schedule C line, then the detail by your categories.
-    Amounts are money spent (refunds reduce them), whatever the sign setting below. The export leaves out revenue and non-business items.</p>
+  <p class="muted small">Both start with your income and net profit, then a summary by Schedule C line, then the detail by your categories.
+    Expense amounts are money spent (refunds reduce them), whatever the sign setting below. Gross receipts count only the charges
+    you labeled as revenue. The export leaves out non-business items.</p>
+</div>
+
+<div class="card">
+  <h2>Income and net profit</h2>
+  <table>
+    <tr><th>Line</th><th>Description</th><th class="num">Total</th></tr>
+    <tr><td>1</td><td>Gross receipts (charges labeled revenue)</td><td class="num">{{ report.revenue|spent }}</td></tr>
+    <tr><td>28</td><td>Total expenses</td><td class="num">{{ report.total|spent }}</td></tr>
+    <tr><td>31</td><td><strong>Net profit or loss</strong></td><td class="num"><strong>{{ report.net|spent }}</strong></td></tr>
+  </table>
+  <p class="muted small">Label a refund as Not business, or leave it as an expense credit, so that your gross receipts stay accurate.</p>
+  {% if not report.revenue %}
+  <p class="muted small">You haven't labeled any revenue in {{ year }}. Use the <strong>Revenue</strong> button on each deposit under
+    <a href="{{ url_for('categorize') }}">Categorize</a>.</p>
+  {% endif %}
 </div>
 
 <div class="card">

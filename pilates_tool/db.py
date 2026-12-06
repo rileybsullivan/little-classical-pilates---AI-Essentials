@@ -404,7 +404,8 @@ def tax_report(conn: sqlite3.Connection, year: str) -> dict:
     Returns {"year", "lines": [...], "total", "unassigned": [...], "uncategorized"}, where each
     line is {"key", "name", "total", "categories": [(category, total), ...]}. Categories with no
     tax line yet are listed in "unassigned" and uncategorized charges in "uncategorized" rather
-    than being guessed onto a line; both are included in "total".
+    than being guessed onto a line; both are included in "total". "revenue" is the year's gross
+    receipts (charges labeled revenue) and "net" is revenue minus "total".
     """
     cat_total = {r["category"]: r["total"] for r in conn.execute(
         "SELECT category, SUM(amount) AS total FROM expenses "
@@ -425,8 +426,10 @@ def tax_report(conn: sqlite3.Connection, year: str) -> dict:
               "total": sum(t for _, t in by_line[key])}
              for key, name in SCHEDULE_C_LINES if key in by_line]
     total = sum(l["total"] for l in lines) + sum(t for _, t in unassigned) + uncategorized
+    revenue = revenue_total(conn, year)  # same figure as the Profit & loss page
     return {"year": year, "lines": lines, "unassigned": unassigned,
-            "uncategorized": uncategorized, "total": total}
+            "uncategorized": uncategorized, "total": total,
+            "revenue": revenue, "net": revenue - total}
 
 
 def uncategorized_count(conn: sqlite3.Connection) -> int:

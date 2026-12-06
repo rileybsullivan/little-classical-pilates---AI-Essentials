@@ -4,8 +4,8 @@ Brainstormed ideas for the Pilates Small Business Tool, ordered by how much they
 
 ## Highest value for Katie
 
-- **Tax-time export and summary.** One-click year-end report (CSV or PDF) with totals by category, mapped to Schedule C lines (or whatever form her accountant uses).
-- **Income tracking (Stripe and Acuity deposits).** Record deposits as revenue instead of setting them aside. Gives monthly profit and loss and net income.
+- **Tax-time export and summary.** *Done.* One-click year-end report (CSV or PDF) with gross receipts, net profit, and expense totals mapped to Schedule C lines.
+- **Income tracking (Stripe and Acuity deposits).** *Done.* Charges labeled as revenue feed the Profit & Loss page, the dashboard, and the tax export.
 - **Receipt attachments.** Attach a photo or PDF to any expense (drag-and-drop or phone upload).
 - **Recurring expense detection and calendar.** Spot subscriptions (Acuity, Squarespace, Microsoft, NACAMS) and show what's due next month. Flag price increases and missing charges.
 - **Quarterly estimated tax helper.** Set-aside percentage of net income, reminders before quarterly deadlines, and a running "you should have set aside $X" figure.
@@ -33,7 +33,7 @@ Brainstormed ideas for the Pilates Small Business Tool, ordered by how much they
 - **Insurance, certification, and license reminders.** Renewal dates and CEUs for certifications, NACAMS, and the registered agent.
 - **Invoicing for private and corporate clients.** Simple invoices with payment status for workshops, corporate wellness, and rentals.
 - **Contractor and 1099 tracker.** Year-to-date totals per person, with a flag at the $600 threshold.
-- **Sales tax tracking**, if her state or services require it.
+- **Sales tax tracking.** Not needed for now: Virginia generally doesn't tax instruction, and she sells only sessions. Revisit if she starts selling merchandise.
 - **Goal tracker.** Revenue and client targets with progress bars.
 - **Marketing ROI.** Tie ad spend to new client signups.
 

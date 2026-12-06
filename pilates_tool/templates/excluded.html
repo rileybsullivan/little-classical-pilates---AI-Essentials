@@ -6,7 +6,8 @@
      or <strong>not a business expense</strong> (like transfers from your own account or card payments, which the tool leaves out of everything).
      Use the label menu to change one, or send it back to your expenses.</p>
   <p><strong>The Expense Tracker excludes non-business items from its expense and revenue summaries</strong> (Overview, Profit &amp; loss, and the tax export).
-     Only items you labeled as revenue count toward revenue.</p>
+     Only items you labeled as revenue count toward revenue.
+     Label a refund as Not business, or leave it as an expense credit, so that your gross receipts stay accurate.</p>
   <div class="chips">
     <a class="chip {{ 'active' if not kind }}" href="{{ url_for('excluded_items') }}">All <strong>{{ all_count }}</strong></a>
     {% for k, label in kinds.items() %}
