@@ -64,14 +64,15 @@ SECTIONS = [
     {"n": 2, "title": "Add an expense by hand", "budget": 20, "kind": "app",
      "start": "/expenses?month=2026-11", "state": "base",
      "beats": [
-         {"t": 0, "say": "Some purchases won't reach a statement right away. "
-                         "Here Katie paid cash for parking and bought springs before the statement came.",
+         {"t": 0, "say": "Some purchases never reach a statement, like cash for parking, "
+                         "and others take weeks, like springs on a card.",
           "screen": "Expense Log, November. The two hand-entered rows light up.",
-          "steps": [["hl", "tr::Reformer springs", 2200], ["hl", "tr::Parking for client visit", 2000]]},
+          "steps": [["hlmany", ["tr::Reformer springs", "tr::Parking for client visit"], 10000]]},
          {"t": 10, "say": "When she adds an expense by hand, she can say why... cash, Venmo, a personal card, "
                           "or a statement that hasn't arrived yet.",
-          "screen": "Add Expense opens, the reasons list expands, and Paid in cash gets ticked. Nothing is saved.",
-          "steps": [["click", NAV + "Add Expense"], ["click", "summary::Reason(s) for manual entry"],
+          "screen": "Add Expense opens, Reason(s) for manual entry stays lit, the list expands, and Paid in cash gets ticked. Nothing is saved.",
+          "steps": [["click", NAV + "Add Expense"], ["hlbg", "summary::Reason(s) for manual entry", 20],
+                     ["click", "summary::Reason(s) for manual entry"],
                     ["check", "input[name=reasons][value=cash]"]]},
      ]},
     {"n": 3, "title": "Import a statement", "budget": 20, "kind": "app", "start": "/import", "state": "base",
@@ -265,7 +266,7 @@ def words(text: str) -> int:
 
 
 def step_seconds(step: list) -> float:
-    if step[0] == "hl":
+    if step[0] in ("hl", "hlmany"):
         return max(step[2] / 1000, 1.0)   # the outline time includes the cursor glide
     if step[0] == "wait":
         return step[1] / 1000

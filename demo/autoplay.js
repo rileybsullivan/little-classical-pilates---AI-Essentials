@@ -151,6 +151,35 @@
       el.appendChild(inp);
       return;
     }
+    if (k === 'hlbg') {   // outline stays in the background until section time st[2] (seconds), while later steps carry on
+      var target = await find(st[1]), rb = target.getBoundingClientRect(), bg = document.createElement('div');
+      bg.className = 'demo-hl-extra';
+      bg.style.cssText = 'position:absolute;z-index:2147483645;pointer-events:none;border:4px solid #e8590c;border-radius:10px;' +
+        'box-shadow:0 0 0 6px rgba(232,89,12,.22);left:' + (rb.left + scrollX - 6) + 'px;top:' + (rb.top + scrollY - 6) + 'px;' +
+        'width:' + (rb.width + 12) + 'px;height:' + (rb.height + 12) + 'px';
+      document.body.appendChild(bg);
+      var run = readRun();
+      setTimeout(function () { bg.remove(); }, Math.max(0, (run ? run.at : Date.now()) + st[2] * 1000 - Date.now()));
+      return;
+    }
+    if (k === 'hlmany') {   // outline several elements at once: ["hlmany", [targets], ms]
+      var began = Date.now(), boxes = [], first = null;
+      for (var j = 0; j < st[1].length; j++) {
+        var one = await find(st[1][j]);
+        if (!first) { first = one; await reveal(one); }
+        var rr = one.getBoundingClientRect(), bx = document.createElement('div');
+        bx.id = j ? '' : 'demo-hl';
+        bx.className = 'demo-hl-extra';
+        bx.style.cssText = 'position:absolute;z-index:2147483645;pointer-events:none;border:4px solid #e8590c;border-radius:10px;' +
+          'box-shadow:0 0 0 6px rgba(232,89,12,.22);left:' + (rr.left + scrollX - 6) + 'px;top:' + (rr.top + scrollY - 6) + 'px;' +
+          'width:' + (rr.width + 12) + 'px;height:' + (rr.height + 12) + 'px';
+        document.body.appendChild(bx); boxes.push(bx);
+      }
+      await pointAt(first, true);
+      await sleep(Math.max(0, st[2] - (Date.now() - began)));
+      boxes.forEach(function (b) { b.remove(); });
+      return;
+    }
     el = await find(st[1]);
     if (k === 'hl') return outline(el, st[2]);
     if (k === 'scroll') { await reveal(el); return; }

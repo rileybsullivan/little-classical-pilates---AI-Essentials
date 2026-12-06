@@ -89,10 +89,10 @@ The tables below come from `demo\tour_script.py`. The "Seconds" column counts fr
 
 | Seconds | On screen | Say |
 |---|---|---|
-| 0 | Expense Log, November. The two hand-entered rows light up. | “Some purchases won't reach a statement right away. Here Katie paid cash for parking and bought springs before the statement came.” |
-| 10 | Add Expense opens, the reasons list expands, and Paid in cash gets ticked. Nothing is saved. | “When she adds an expense by hand, she can say why... cash, Venmo, a personal card, or a statement that hasn't arrived yet.” |
+| 0 | Expense Log, November. The two hand-entered rows light up. | “Some purchases never reach a statement, like cash for parking, and others take weeks, like springs on a card.” |
+| 10 | Add Expense opens, Reason(s) for manual entry stays lit, the list expands, and Paid in cash gets ticked. Nothing is saved. | “When she adds an expense by hand, she can say why... cash, Venmo, a personal card, or a statement that hasn't arrived yet.” |
 
-*44 words.*
+*42 words.*
 
 ### 3. Import a statement — 0:41 to 1:01 (20 seconds)
 
