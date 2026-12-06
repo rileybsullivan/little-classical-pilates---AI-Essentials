@@ -192,13 +192,13 @@ You do not use the auto-player here. Open each file, scroll to the spot named, a
 
 | Seconds | On screen | Say |
 |---|---|---|
-| 0 | README.md, project layout table (lines 62 to 72). Drag your cursor down the table. | “Now the back end: The README's layout table maps every piece.” |
-| 4.5 | pilates_tool/web.py. Scroll the route list, such as the categorize route near line 144. | “web.py holds the Flask pages and what each button does.” |
-| 9 | pilates_tool/db.py. Scroll through the function list, or use the outline panel. | “db.py holds the database: schema, categories, rules, undo, and merging.” |
-| 14 | pilates_tool/tax_export.py. Stop at to_csv (line 52) and to_pdf (line 83). | “tax_export.py builds the Schedule C report.” |
-| 17.5 | pilates_tool/backup.py. Stop at run_backup (line 63) and restore (line 123). | “backup.py saves daily copies and restores them, all in one SQLite file on her computer.” |
+| 0 | README.md, project layout table (lines 62 to 72). Drag your cursor down the table. | “Now the back end: the README's layout table maps every piece.” |
+| 4.5 | pilates_tool/web.py. Scroll the route list, such as the categorize route near line 144. | “A statement enters through the pages in web.py.” |
+| 9 | pilates_tool/db.py. Scroll through the function list, or use the outline panel. | “db.py stores it, along with undo and merging.” |
+| 13 | pilates_tool/tax_export.py. Stop at to_csv (line 52) and to_pdf (line 83). | “tax_export.py turns it into her Schedule C report,” |
+| 17.5 | pilates_tool/backup.py. Stop at run_backup (line 63) and restore (line 123). | “and backup.py copies Katie's data file to her selected folder.” |
 
-*56 words.*
+*49 words.*
 
 ### 11. Back end: privacy and trust — 0:25 to 1:00 (35 seconds)
 
@@ -216,9 +216,9 @@ You do not use the auto-player here. Open each file, scroll to the spot named, a
 | Seconds | On screen | Say |
 |---|---|---|
 | 0 | Terminal: git log --oneline. Scroll the nineteen commits. | “I built the back end in chunks. The git log shows each feature as a commit.” |
-| 6.5 | Terminal: pytest -q (run it once beforehand), or tests/test_app.py in the editor. | “94 tests check every step.” |
+| 6.5 | Terminal: pytest -q (run it once beforehand), or tests/test_app.py in the editor. | “94 automated tests confirm it works.” |
 | 9 | The two feedback files in the memory folder: feedback_active-voice.md and feedback_oxford-commas.md. | “My saved preferences, such as active voice and Oxford commas, shaped sentences that Claude wrote.” |
 
-*36 words.*
+*37 words.*
 
 <!-- END SCRIPT -->

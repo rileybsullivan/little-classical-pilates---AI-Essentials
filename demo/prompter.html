@@ -11,8 +11,11 @@
   .top { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
   h1 { font-size: 17px; margin: 0; font-weight: 600; }
   .clock { font-variant-numeric: tabular-nums; font-size: 22px; font-weight: 700; }
-  .bar { height: 6px; background: #2b3236; border-radius: 3px; margin: 8px 0; overflow: hidden; }
-  .bar > i { display: block; height: 100%; width: 0; background: #6fcf97; transition: width .25s linear; }
+  .pbar { display: none; height: 14px; background: #2b3236; border-radius: 7px; margin: 8px 0 4px; overflow: hidden; }
+  .beat.now .pbar, .beat.now .pleft { display: block; }
+  .pbar > i { display: block; height: 100%; width: 0; background: #6fcf97; }
+  .pleft { display: none; text-align: right; font-size: 14px; color: #8d999f; margin-bottom: 8px; font-variant-numeric: tabular-nums; }
+  .pleft b { color: #e8ecee; font-size: 17px; }
   .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   button, a.btn { font: inherit; font-size: 15px; padding: 6px 14px; border-radius: 6px; border: 0; cursor: pointer;
                   background: #6fcf97; color: #07210f; font-weight: 700; text-decoration: none; }
@@ -33,7 +36,6 @@
 <body>
 <header>
   <div class="top"><h1 id="title">Prompter</h1><div class="clock" id="clock">0:00</div></div>
-  <div class="bar"><i id="fill"></i></div>
   <div class="row">
     <button id="go">Start (Space)</button>
     <span class="hint" id="hint"></span>
@@ -59,6 +61,7 @@
     $('beats').innerHTML = sec.beats.map(function (b, i) {
       var end = i + 1 < sec.beats.length ? sec.beats[i + 1].t : sec.budget;
       return '<div class="beat" id="b' + i + '"><div class="when">' + clock(b.t) + ' to ' + clock(end) + '</div>' +
+        '<div class="pbar"><i id="f' + i + '"></i></div><div class="pleft"><b id="l' + i + '">' + Math.ceil(end - b.t) + '</b> s left in this part</div>' +
         '<div class="screen">' + esc(b.screen) + '</div><div class="say">' + esc(b.say) + '</div></div>';
     }).join('');
     $('prev').href = n > 1 ? '/__demo/prompter/' + (n - 1) : '#';
@@ -77,7 +80,7 @@
       localStorage.setItem('demo:reset', String(token));    // the demo window returns to its first page
       await new Promise(function (r) { setTimeout(r, 500); });
     }
-    at = Date.now() + 4500;
+    at = Date.now() + 3000;
     localStorage.setItem('demo:run', JSON.stringify({ section: n, at: at, token: token }));
     localStorage.removeItem('demo:done');
     timer = setInterval(tick, 100);
@@ -95,10 +98,16 @@
       cover.style.display = 'none';
     }
     $('clock').textContent = clock(Math.max(0, el)) + ' / ' + clock(sec.budget);
-    $('fill').style.width = Math.min(100, Math.max(0, el) / sec.budget * 100) + '%';
-    $('fill').style.background = el > sec.budget ? '#eb5757' : '#6fcf97';
     var cur = -1;
     sec.beats.forEach(function (b, i) { if (el >= b.t) cur = i; });
+    // Each part has its own bar, above its text. It fills from left to right as that part's time runs out.
+    var idx = Math.max(0, cur), begin = sec.beats[idx].t;
+    var finish = idx + 1 < sec.beats.length ? sec.beats[idx + 1].t : sec.budget;
+    var remaining = Math.max(0, finish - Math.max(0, el)), span = finish - begin, over = el > sec.budget;
+    var fill = $('f' + idx);
+    fill.style.width = (over ? 100 : Math.min(100, (1 - remaining / span) * 100)) + '%';
+    fill.style.background = over || remaining < 1.5 ? '#eb5757' : (remaining < 3 ? '#f2c46d' : '#6fcf97');
+    $('l' + idx).textContent = over ? '0' : Math.ceil(remaining);
     sec.beats.forEach(function (b, i) {
       var d = $('b' + i);
       d.className = 'beat' + (i === cur ? ' now' : (i < cur ? ' past' : ''));
