@@ -64,12 +64,12 @@ SECTIONS = [
     {"n": 2, "title": "Add an expense by hand", "budget": 20, "kind": "app",
      "start": "/expenses?month=2026-11", "state": "base",
      "beats": [
-         {"t": 0, "say": "Some purchases never reach a statement, like cash for parking, "
-                         "and others take weeks, like springs on a card.",
+         {"t": 0, "say": "Some business purchases never reach an account statement, like parking paid for with cash. "
+                         "Other purchases take weeks, like springs charged to a card.",
           "screen": "Expense Log, November. The two hand-entered rows light up.",
           "steps": [["hlmany", ["tr::Reformer springs", "tr::Parking for client visit"], 10000]]},
-         {"t": 10, "say": "When she adds an expense by hand, she can say why... cash, Venmo, a personal card, "
-                          "or a statement that hasn't arrived yet.",
+         {"t": 10, "say": "When Katie adds an expense by hand, she can say why. Some reasons include cash, Venmo, a personal card, "
+                          "or an account statement that isn't published yet.",
           "screen": "Add Expense opens, Reason(s) for manual entry stays lit, the list expands, and Paid in cash gets ticked. Nothing is saved.",
           "steps": [["click", NAV + "Add Expense"], ["hlbg", "summary::Reason(s) for manual entry", 20],
                      ["click", "summary::Reason(s) for manual entry"],
@@ -88,18 +88,18 @@ SECTIONS = [
      ]},
     {"n": 4, "title": "Merge duplicates", "budget": 40, "kind": "app", "start": "/duplicates", "state": "imported",
      "beats": [
-         {"t": 0, "say": "The tool noticed that two manual entries match statement charges. "
-                         "It compares amounts and dates, not descriptions, because her wording and the bank's rarely match.",
+         {"t": 0, "say": "The tool notices that two manual entries match statement charges. "
+                         "It compares amounts and dates, not descriptions, because Katie's descriptions don't often match the bank's descriptions.",
           "screen": "Is this the same purchase? Each pair lights up in turn, parking first, then springs.",
           "steps": [["hl", "div.card::Parking for client visit", 2600], ["hl", "div.card::Reformer springs", 2200]]},
-         {"t": 12, "say": "The parking charge looks similar. Katie paid cash for one visit, "
+         {"t": 12, "say": "The parking charge looks similar to a manual entry. Katie paid cash for one visit, "
                           "and paid by card for another, so she keeps both.",
           "screen": "Click Different purchases, keep both, on the parking pair.",
           "steps": [["click", "div.card::Parking for client visit >> button::keep both"]]},
-         {"t": 22, "say": "The springs are the same purchase. One click merges them.",
+         {"t": 22, "say": "The springs charges are the same purchase. One click merges them.",
           "screen": "Click Same purchase, merge, on the springs pair.",
           "steps": [["click", "div.card::Reformer springs >> button::Same purchase"]]},
-         {"t": 28, "say": "The statement charge keeps Katie's receipt, note, and category, and it only counts once.",
+         {"t": 28, "say": "The statement charge keeps Katie's receipt, note, and category from the manual entry, and it only counts the amount once.",
           "screen": "Expense Log for December. The statement charge for ballet supplies lights up with its note and receipt.",
           "steps": [["goto", "/expenses?month=2026-12"], ["hl", "tr::BALLET SUPPLY #4821", 3000],
                     ["move", "tr::BALLET SUPPLY #4821 >> a.clip"]]},
@@ -108,28 +108,29 @@ SECTIONS = [
      "beats": [
          {"t": 0, "say": "Each new charge needs a category before it counts on her taxes. "
                          "Katie picks a category for charges that the tool hasn't seen before. Parking is Travel and Meals.",
-          "screen": "Categorize. The first unsure charge, City Parking, gets Travel and Meals, then Save and next.",
-          "steps": [["click", "label.choice::Travel & Meals"], ["click", "button::Save & next"]]},
+          "screen": "Categorize. The first unsure charge, City Parking, lights up, then gets Travel and Meals and Save and next.",
+          "steps": [["hl", "div.card.big", 6500], ["click", "label.choice::Travel & Meals"], ["wait", 2000],
+                     ["click", "button::Save & next"]]},
          {"t": 12, "say": "Katie files the first Pilates Props charge under Equipment, "
                           "and the tool offers to do the same for that vendor's other charge.",
           "screen": "Pilates Props gets Equipment. The same-vendor pop-up opens and she applies it.",
           "steps": [["click", "label.choice::Equipment"], ["click", "button::Save & next"], ["wait", 900],
                     ["hl", "dialog[open]", 1500], ["click", "dialog button::Apply to selected"]]},
-         {"t": 23, "say": "A transfer from her checking account isn't income, so she marks it Not business.",
+         {"t": 23, "say": "A transfer from her checking account isn't income, so Katie marks it Not business.",
           "screen": "Online Transfer gets Not a business expense.",
           "steps": [["click", "button::Not a business expense"]]},
          {"t": 31, "say": "Charges that the tool recognizes land below in groups, and each one says why: "
-                          "you categorized 11 of 11 past Acuity charges as Software.",
+                          "For example, Katie categorized 11 of 11 past Acuity charges as Software.",
           "screen": "Scroll to the suggested groups. The reason under Acuity Scheduling lights up.",
           "steps": [["scroll", "form.card::ACUITY SCHEDULING"],
                     ["hl", "form.card::ACUITY SCHEDULING >> div.why::Acuity", 3000]]},
          {"t": 42, "say": "She approves a whole group in one click.",
           "screen": "Approve selected on the Software group.",
           "steps": [["click", "form.card::ACUITY SCHEDULING >> button::Approve selected"]]},
-         {"t": 47, "say": "The Stripe payout is revenue, not a fee, so she marks it Revenue.",
+         {"t": 47, "say": "The Stripe payout is revenue, not a fee, so Katie marks it Revenue.",
           "screen": "Revenue on the Stripe Payout row.",
           "steps": [["click", "tr::STRIPE PAYOUT >> button::Revenue"]]},
-         {"t": 53, "say": "Then she approves the rest. The tool saves nothing until she does.",
+         {"t": 53, "say": "Then Katie approves the rest. The tool saves nothing until she does.",
           "screen": "Approve selected on the fees group, and then the supplies group.",
           "steps": [["click", "form.card::STRIPE FEES >> button::Approve selected"],
                     ["click", "form.card::BALLET SUPPLY >> button::Approve selected"]]},
