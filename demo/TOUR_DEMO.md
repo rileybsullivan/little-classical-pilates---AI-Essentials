@@ -126,13 +126,13 @@ The tables below come from `demo\tour_script.py`. The "Seconds" column counts fr
 |---|---|---|
 | 0 | Categorize. The first unsure charge, City Parking, lights up, then gets Travel and Meals and Save and next. | “Each new charge needs a category before it counts on her taxes. Katie picks a category for charges that the tool hasn't seen before. Parking is Travel and Meals.” |
 | 12 | Pilates Props gets Equipment. The same-vendor pop-up opens and she applies it. | “Katie files the first Pilates Props charge under Equipment, and the tool offers to do the same for that vendor's other charge.” |
-| 23 | Online Transfer gets Not a business expense. | “A transfer from her checking account isn't income, so she marks it Not business.” |
-| 31 | Scroll to the suggested groups. The reason under Acuity Scheduling lights up. | “Charges that the tool recognizes land below in groups, and each one says why: you categorized 11 of 11 past Acuity charges as Software.” |
+| 23 | Online Transfer gets Not a business expense. | “A transfer from her checking account isn't income, so Katie marks it Not business.” |
+| 31 | Scroll to the suggested groups. The reason under Acuity Scheduling lights up. | “Charges that the tool recognizes land below in groups, and each one says why: For example, Katie categorized 11 of 11 past Acuity charges as Software.” |
 | 42 | Approve selected on the Software group. | “She approves a whole group in one click.” |
-| 47 | Revenue on the Stripe Payout row. | “The Stripe payout is revenue, not a fee, so she marks it Revenue.” |
-| 53 | Approve selected on the fees group, and then the supplies group. | “Then she approves the rest. The tool saves nothing until she does.” |
+| 47 | Revenue on the Stripe Payout row. | “The Stripe payout is revenue, not a fee, so Katie marks it Revenue.” |
+| 53 | Approve selected on the fees group, and then the supplies group. | “Then Katie approves the rest. The tool saves nothing until she does.” |
 
-*122 words.*
+*124 words.*
 
 ### 6. Receipts and search — 2:46 to 3:06 (20 seconds)
 

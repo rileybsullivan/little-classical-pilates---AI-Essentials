@@ -141,7 +141,7 @@ SECTIONS = [
          {"t": 0, "say": "In the log, the springs charge carries Katie's receipt photo. "
                          "She attaches receipts with a click, and they live inside the same database file.",
           "screen": "Expense Log. The springs row lights up and its receipt link opens the photo.",
-          "steps": [["hl", "tr::BALLET SUPPLY #4821", 2300], ["click", "tr::BALLET SUPPLY #4821 >> a.clip"]]},
+          "steps": [["hl", "tr::BALLET SUPPLY #4821", 6500], ["click", "tr::BALLET SUPPLY #4821 >> a.clip"]]},
          {"t": 11, "say": "The search box finds vendors, notes, amounts, dates, and receipt names. "
                           "Typing receipt lists every charge that has one.",
           "screen": "Type receipt in the search box and press Search.",
