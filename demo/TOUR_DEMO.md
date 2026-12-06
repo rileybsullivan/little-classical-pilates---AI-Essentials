@@ -80,9 +80,9 @@ The tables below come from `demo\tour_script.py`. The "Seconds" column counts fr
 |---|---|---|
 | 0 | Overview for November. The title and the three totals light up in turn. | “I built this tool for my fiancée Katie, who runs little classical studio. It tracks finances to simplify Katie's first tax filing.” |
 | 10 | Cursor crosses the revenue, expenses, and profit cards, then the category bars. | “Here's November revenue, spending, and profit, with spending split by category.” |
-| 16 | Cursor rests on the page. | “It runs locally on her computer.” |
+| 16 | Cursor rests on the page. | “It runs locally on her computer for privacy and ease of use.” |
 
-*39 words.*
+*45 words.*
 
 ### 2. Add an expense by hand — 0:20 to 0:40 (20 seconds)
 
