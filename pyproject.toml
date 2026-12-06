@@ -1,7 +1,7 @@
 [project]
 name = "pilates-tool"
 version = "0.1.0"
-description = "Expense tracker for a Pilates small business"
+description = "Bookkeeping and tax prep tool for a Pilates small business"
 requires-python = ">=3.10"
 dependencies = ["flask>=3.0", "fpdf2>=2.7", "pypdf>=4.0"]
 

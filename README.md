@@ -1,6 +1,6 @@
 # Pilates Small Business Tool
 
-A local web app for tracking business expenses, with a prompt to categorize each new credit card charge. It runs only on her computer: no accounts, no cloud, and no internet connection needed. All data lives in one file, `expenses.db`, next to the project.
+A local web app for bookkeeping and tax prep: it tracks business expenses and revenue, prompts her to categorize each new credit card charge, and prepares her Schedule C. It runs only on her computer: no accounts, no cloud, and no internet connection needed. All data lives in one file, `expenses.db`, next to the project.
 
 ## Setup (once)
 

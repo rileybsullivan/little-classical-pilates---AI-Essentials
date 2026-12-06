@@ -109,7 +109,7 @@ def inspect(path: Path | str) -> dict:
             raise ValueError("That file is damaged.")
         tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         if not {"expenses", "categories"} <= tables:
-            raise ValueError("That file isn't an expense tracker backup.")
+            raise ValueError("That file isn't a backup from this tool.")
         count, first, last = conn.execute("SELECT COUNT(*), MIN(date), MAX(date) FROM expenses").fetchone()
         receipts = conn.execute("SELECT COUNT(*) FROM receipts").fetchone()[0] if "receipts" in tables else 0
         return {"expenses": count, "first": first, "last": last, "receipts": receipts,
