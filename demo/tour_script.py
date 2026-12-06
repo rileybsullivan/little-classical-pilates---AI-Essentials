@@ -153,13 +153,13 @@ SECTIONS = [
           "screen": "Mileage. The Log a trip form lights up.",
           "steps": [["hl", "h2::Log a trip", 6500]]},
          {"t": 7, "say": "The tool doubles a round trip and uses the IRS rate in effect on the trip's date, "
-                         "so the July rate change takes care of itself.",
+                         "so the IRS's mid-year rate change calculation takes care of itself.",
           "screen": "Fill in the trip: November 12, 18 miles, round trip, Continuing education, then Log trip.",
           "steps": [["set", "input[name=date]", "2026-11-12"], ["type", "input[name=miles]", "18"],
                     ["check", "input[name=round_trip]"], ["select", "select[name=purpose]", "Continuing education"],
                     ["type", "input[name=destination]", "Balanced Body training, Chicago"],
                     ["click", "button::Log trip"]]},
-         {"t": 19, "say": "36 miles earns a 27 dollar deduction, which flows into line 9 of her Schedule C.",
+         {"t": 19, "say": "36 miles earns a 27 dollar deduction, which flows into line 9 of her Schedule C tax form.",
           "screen": "The 2026 mileage deduction card lights up.",
           "steps": [["hl", "h2::mileage deduction", 6500]]},
          {"t": 26, "say": "Then the home studio. She enters her studio's size, her home's size, "
@@ -175,20 +175,20 @@ SECTIONS = [
     {"n": 8, "title": "Profit and loss, and the tax export", "budget": 40, "kind": "app",
      "start": "/profit", "state": "deductions",
      "beats": [
-         {"t": 0, "say": "Katie's entries roll into the Profit and Loss page: "
-                         "a plain-language summary for every month of the year.",
+         {"t": 0, "say": "Katie's entries roll into the Profit and Loss page."
+                         "The P&L page serves as a plain-language summary for every month of the year.",
           "screen": "Profit & Loss. The summary lights up, then the month-by-month table.",
           "steps": [["hl", "h2::How is the business doing", 4500], ["scroll", "h2::Month by month"],
                     ["hl", "h2::Month by month", 3500]]},
-         {"t": 10, "say": "At year's end, she opens the Tax Export and selects the year. "
-                          "The report starts with her gross receipts, total expenses, and net profit.",
+         {"t": 10, "say": "At the end of the year, Katie opens the Tax Export and selects the current year. "
+                          "The report starts with her gross receipts, her total expenses, and her net profit.",
           "screen": "Tax Export. The Income and net profit table lights up.",
           "steps": [["click", NAV + "Tax Export"], ["hl", "h2::Income and net profit", 7000]]},
-         {"t": 21, "say": "Then each Schedule C line, with mileage on line 9 and home studio on line 30.",
+         {"t": 21, "say": "Then the report covers each Schedule C line, with mileage listed on line 9 and home studio data listed on line 30.",
           "screen": "Scroll to the summary by line. Line 9 and line 30 light up in turn.",
           "steps": [["scroll", "h2::Summary by Schedule C line"], ["hl", "tr::Car and truck", 3500],
                     ["hl", "tr::business use of home", 3500]]},
-         {"t": 30, "say": "Katie then downloads it as a PDF or CSV to provide to her tax advisor.",
+         {"t": 30, "say": "Katie then downloads the tax export as a PDF or CSV to provide to her tax advisor for review.",
           "screen": "PDF is ticked and Download is clicked. The PDF opens in the browser.",
           "steps": [["scroll", "h2::Income and net profit"], ["check", "input[name=format][value=pdf]"],
                     ["addfield", "form[action*='tax/export']", "inline", "1"], ["click", "button::Download"]]},

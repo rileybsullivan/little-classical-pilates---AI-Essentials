@@ -152,12 +152,12 @@ The tables below come from `demo\tour_script.py`. The "Seconds" column counts fr
 | Seconds | On screen | Say |
 |---|---|---|
 | 0 | Mileage. The Log a trip form lights up. | “Katie logs each business drive with its miles and purpose, essential info for her tax filing.” |
-| 7 | Fill in the trip: November 12, 18 miles, round trip, Continuing education, then Log trip. | “The tool doubles a round trip and uses the IRS rate in effect on the trip's date, so the July rate change takes care of itself.” |
-| 19 | The 2026 mileage deduction card lights up. | “36 miles earns a 27 dollar deduction, which flows into line 9 of her Schedule C.” |
+| 7 | Fill in the trip: November 12, 18 miles, round trip, Continuing education, then Log trip. | “The tool doubles a round trip and uses the IRS rate in effect on the trip's date, so the IRS's mid-year rate change calculation takes care of itself.” |
+| 19 | The 2026 mileage deduction card lights up. | “36 miles earns a 27 dollar deduction, which flows into line 9 of her Schedule C tax form.” |
 | 26 | Home Studio. Fill in 150 square feet, 900 square feet, and 14,400 dollars of rent, and tick Regular method. | “Then the home studio. She enters her studio's size, her home's size, ...a year of rent, and picks a method.” |
 | 35 | Save and calculate. Your two options lights up. | “The tool works out both IRS methods and warns her if the deduction would exceed profit.” |
 
-*94 words.*
+*99 words.*
 
 ### 8. Profit and loss, and the tax export — 3:51 to 4:31 (40 seconds)
 
@@ -165,12 +165,12 @@ The tables below come from `demo\tour_script.py`. The "Seconds" column counts fr
 
 | Seconds | On screen | Say |
 |---|---|---|
-| 0 | Profit & Loss. The summary lights up, then the month-by-month table. | “Katie's entries roll into the Profit and Loss page: a plain-language summary for every month of the year.” |
-| 10 | Tax Export. The Income and net profit table lights up. | “At year's end, she opens the Tax Export and selects the year. The report starts with her gross receipts, total expenses, and net profit.” |
-| 21 | Scroll to the summary by line. Line 9 and line 30 light up in turn. | “Then each Schedule C line, with mileage on line 9 and home studio on line 30.” |
-| 30 | PDF is ticked and Download is clicked. The PDF opens in the browser. | “Katie then downloads it as a PDF or CSV to provide to her tax advisor.” |
+| 0 | Profit & Loss. The summary lights up, then the month-by-month table. | “Katie's entries roll into the Profit and Loss page.The P&L page serves as a plain-language summary for every month of the year.” |
+| 10 | Tax Export. The Income and net profit table lights up. | “At the end of the year, Katie opens the Tax Export and selects the current year. The report starts with her gross receipts, her total expenses, and her net profit.” |
+| 21 | Scroll to the summary by line. Line 9 and line 30 light up in turn. | “Then the report covers each Schedule C line, with mileage listed on line 9 and home studio data listed on line 30.” |
+| 30 | PDF is ticked and Download is clicked. The PDF opens in the browser. | “Katie then downloads the tax export as a PDF or CSV to provide to her tax advisor for review.” |
 
-*74 words.*
+*96 words.*
 
 ### 9. Backup — 4:31 to 4:45 (14 seconds)
 
