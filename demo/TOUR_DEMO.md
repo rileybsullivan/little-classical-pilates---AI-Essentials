@@ -178,7 +178,7 @@ The tables below come from `demo\tour_script.py`. The "Seconds" column counts fr
 
 | Seconds | On screen | Say |
 |---|---|---|
-| 0 | Backup. The page title lights up, then the cursor moves to a Restore link. | “The first time that Katie opens the tool each day, it saves a dated copy of her data, and restores copies with a click.” |
+| 0 | Backup. The page title lights up, then Restore is clicked and the restore preview opens. Nothing is restored. | “The first time that Katie opens the tool each day, it saves a dated copy of her data, and restores copies with a click.” |
 | 10.3 | Cursor rests on the page. | “Summarizing her year takes minutes instead of a weekend.” |
 
 *33 words.*

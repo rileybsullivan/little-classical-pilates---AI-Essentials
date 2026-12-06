@@ -197,8 +197,8 @@ SECTIONS = [
      "beats": [
          {"t": 0, "say": "The first time that Katie opens the tool each day, it saves a dated copy of her data, "
                          "and restores copies with a click.",
-          "screen": "Backup. The page title lights up, then the cursor moves to a Restore link.",
-          "steps": [["hl", "h2::Back up your data", 7000], ["move", "button::Restore"]]},
+          "screen": "Backup. The page title lights up, then Restore is clicked and the restore preview opens. Nothing is restored.",
+          "steps": [["hl", "h2::Back up your data", 7000], ["click", "button::Restore"]]},
          {"t": 10.3, "say": "Summarizing her year takes minutes instead of a weekend.",
           "screen": "Cursor rests on the page.",
           "steps": []},
@@ -226,7 +226,7 @@ SECTIONS = [
     {"n": 11, "title": "Back end: privacy and trust", "budget": 35, "kind": "app",
      "start": view("pilates_tool/pdf_import.py", "151-152"),
      "beats": [
-         {"t": 0, "say": "I made privacy a design choice. The PDF parser returns only dates, descriptions, and amounts. "
+         {"t": 0, "say": "I made privacy and transparency design choices. The PDF parser returns only dates, descriptions, and amounts. "
                          "The tool doesn't retain the PDF.",
           "screen": "pdf_import.py at the parse function (line 151). Its first line says it returns only date, description, and amount.",
           "steps": [["hl", "#focus", 7500]]},
@@ -234,12 +234,12 @@ SECTIONS = [
           "screen": "pdf_import.py at the scrub function (lines 39 to 48).",
           "steps": [["goto", view("pilates_tool/pdf_import.py", "39-48")], ["hl", "#focus", 4300]]},
          {"t": 14, "say": "Each suggestion explains itself. explain_charges returns a category and justification, "
-                          "for example, you categorized eleven of eleven past Acuity charges as Software.",
+                          "for example, you categorized eleven previous Acuity charges as Software.",
           "screen": "db.py at explain_charges (line 346), then the sentence it writes (line 303).",
           "steps": [["goto", view("pilates_tool/db.py", "346-349")], ["hl", "#focus", 4300],
                     ["goto", view("pilates_tool/db.py", "302-304")], ["hl", "#focus", 3600]]},
-         {"t": 24, "say": "Undo builds trust in the same way. snapshot_states saves charges before Katie's changes. "
-                          "Undo skips charges that she's edited since.",
+         {"t": 24, "say": "Undo builds trust in the same way. snapshot_states saves expenses before Katie's edits. "
+                          "Undo skips charges that she's since edited.",
           "screen": "db.py at snapshot_states (line 752), then the check for edited charges (line 786).",
           "steps": [["goto", view("pilates_tool/db.py", "752-759")], ["hl", "#focus", 4400],
                     ["goto", view("pilates_tool/db.py", "786-797")], ["hl", "#focus", 4000]]},
