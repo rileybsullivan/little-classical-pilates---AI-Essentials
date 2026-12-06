@@ -9,9 +9,11 @@ import io
 BUSINESS_NAME = "little classical studio"
 NOTE = ("Expense amounts are money spent; refunds reduce them. Gross receipts count only the charges "
         "you labeled as revenue, so label every deposit before you file. "
-        "Label a refund as Not business, or leave it as an expense credit, so that your gross receipts stay accurate. Line numbers are for Schedule C (Form 1040): "
+        "Label a refund as \"Not business\", or leave it as an expense credit, so that your gross receipts stay accurate. Line numbers are for Schedule C (Form 1040): "
         "confirm them against the current-year form. Treatment of startup costs, equipment "
         "(depreciation / section 179) and meals (generally 50% deductible) is for your tax preparer to decide.")
+HOME_LINE = "30"
+HOME_NAME = "Expenses for business use of home"
 UNASSIGNED_LABEL = "Not yet assigned a tax line"
 UNCATEGORIZED_LABEL = "Uncategorized charges"
 
@@ -20,13 +22,17 @@ FORMATS = {"csv": ("text/csv; charset=utf-8", "csv"), "pdf": ("application/pdf",
 
 def _income_rows(report: dict) -> list[tuple[str, str, float]]:
     """Schedule C Part I gross receipts (line 1), total expenses (line 28), and net profit (line 31)."""
-    return [("1", "Gross receipts (charges labeled revenue)", report["revenue"]),
-            ("28", "Total expenses", report["total"]),
-            ("31", "Net profit or loss", report["net"])]
+    rows = [("1", "Gross receipts (charges labeled revenue)", report["revenue"]),
+            ("28", "Total expenses (before the home deduction)" if report["home"] else "Total expenses",
+             report["expenses_before_home"])]
+    if report["home"]:
+        rows += [("29", "Tentative profit", report["revenue"] - report["expenses_before_home"]),
+                 ("30", HOME_NAME, report["home"])]
+    return rows + [("31", "Net profit or loss", report["net"])]
 
 
 def _summary_rows(report: dict) -> list[tuple[str, str, float]]:
-    rows = [(l["key"], l["name"], l["total"]) for l in report["lines"]]
+    rows = [(l["key"], l["name"], l["total"]) for l in report["lines"] if l["key"] != HOME_LINE]
     unassigned = sum(t for _, t in report["unassigned"])
     if report["unassigned"]:
         rows.append(("", UNASSIGNED_LABEL, unassigned))
@@ -59,7 +65,9 @@ def to_csv(report: dict) -> bytes:
     w.writerow(["Line", "Description", "Total"])
     for key, name, total in _summary_rows(report):
         w.writerow([key, name, f"{total:.2f}"])
-    w.writerow(["", "TOTAL EXPENSES", f"{report['total']:.2f}"])
+    w.writerow(["", "TOTAL EXPENSES", f"{report['expenses_before_home']:.2f}"])
+    if report["home"]:
+        w.writerow([HOME_LINE, HOME_NAME + " (not part of line 28)", f"{report['home']:.2f}"])
     w.writerow([])
     w.writerow(["DETAIL BY CATEGORY"])
     w.writerow(["Line", "Description", "Category", "Total"])
@@ -117,7 +125,9 @@ def to_pdf(report: dict) -> bytes:
     row(["Line", "Description", "Total"], widths, bold=True, aligns="LLR", fill=True)
     for key, name, total in _summary_rows(report):
         row([key, name, _money(total)], widths, aligns="LLR")
-    row(["", "TOTAL EXPENSES", _money(report["total"])], widths, bold=True, aligns="LLR")
+    row(["", "TOTAL EXPENSES", _money(report["expenses_before_home"])], widths, bold=True, aligns="LLR")
+    if report["home"]:
+        row([HOME_LINE, HOME_NAME + " (not part of line 28)", _money(report["home"])], widths, aligns="LLR")
     pdf.ln(6)
 
     heading("Detail by category")

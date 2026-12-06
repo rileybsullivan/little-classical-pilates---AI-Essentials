@@ -5,6 +5,8 @@ from collections import Counter
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from . import deductions
+
 DB_PATH = Path(__file__).resolve().parent.parent / "expenses.db"
 
 DEFAULT_CATEGORIES = [
@@ -47,6 +49,7 @@ SCHEDULE_C_LINES = [
     ("25", "Utilities"),
     ("26", "Wages"),
     ("27a", "Other expenses"),
+    ("30", "Expenses for business use of home"),
 ]
 TAX_LINE_NAMES = dict(SCHEDULE_C_LINES)
 
@@ -109,6 +112,27 @@ CREATE TABLE IF NOT EXISTS not_duplicates (
     manual_id INTEGER NOT NULL,
     imported_id INTEGER NOT NULL,
     PRIMARY KEY (manual_id, imported_id)
+);
+-- Business trips for the mileage deduction (see deductions.py).
+CREATE TABLE IF NOT EXISTS mileage (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    date TEXT NOT NULL,            -- YYYY-MM-DD
+    miles REAL NOT NULL,           -- total miles driven (already doubled for a round trip)
+    purpose TEXT NOT NULL,         -- a deductions.TRIP_PURPOSES key
+    destination TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_mileage_date ON mileage(date);
+-- One home-studio calculation per tax year (see deductions.py).
+CREATE TABLE IF NOT EXISTS home_studio (
+    year TEXT PRIMARY KEY,
+    method TEXT NOT NULL,          -- 'simplified' or 'regular'
+    studio_sqft REAL NOT NULL,
+    home_sqft REAL NOT NULL DEFAULT 0,
+    months INTEGER NOT NULL DEFAULT 12,
+    rent REAL NOT NULL DEFAULT 0,
+    utilities REAL NOT NULL DEFAULT 0,
+    insurance REAL NOT NULL DEFAULT 0,
+    other_costs REAL NOT NULL DEFAULT 0
 );
 -- The last few actions that can be undone, newest (highest id) first to be reversed.
 CREATE TABLE IF NOT EXISTS undo_history (
@@ -394,8 +418,10 @@ def set_tax_line(conn: sqlite3.Connection, category: str, tax_line: str | None) 
 
 
 def tax_years(conn: sqlite3.Connection) -> list[str]:
-    return [r[0] for r in conn.execute(
-        "SELECT DISTINCT substr(date, 1, 4) FROM expenses WHERE kind IS NULL ORDER BY 1 DESC")]
+    years = {r[0] for r in conn.execute("SELECT DISTINCT substr(date, 1, 4) FROM expenses WHERE kind IS NULL")}
+    years |= set(deductions.mileage_years(conn))
+    years |= {r[0] for r in conn.execute("SELECT year FROM home_studio")}
+    return sorted(years, reverse=True)
 
 
 def tax_report(conn: sqlite3.Connection, year: str) -> dict:
@@ -422,14 +448,22 @@ def tax_report(conn: sqlite3.Connection, year: str) -> dict:
             by_line.setdefault(key, []).append((cat, cat_total[cat]))
         else:
             unassigned.append((cat, cat_total[cat]))
+    extra = deductions.report_items(conn, year)  # mileage log and home studio, which have no charge
+    for key, label, amount in extra:
+        by_line.setdefault(key, []).append((label, amount))
     lines = [{"key": key, "name": name, "categories": by_line[key],
               "total": sum(t for _, t in by_line[key])}
              for key, name in SCHEDULE_C_LINES if key in by_line]
     total = sum(l["total"] for l in lines) + sum(t for _, t in unassigned) + uncategorized
     revenue = revenue_total(conn, year)  # same figure as the Profit & loss page
+    home = sum(a for k, _, a in extra if k == deductions.HOME_LINE)
+    # The IRS caps the home deduction at the business's profit before it. Flag it; don't change the number.
     return {"year": year, "lines": lines, "unassigned": unassigned,
             "uncategorized": uncategorized, "total": total,
-            "revenue": revenue, "net": revenue - total}
+            "revenue": revenue, "net": revenue - total,
+            # Schedule C line 28 leaves out the home deduction, which has its own line 30.
+            "home": home, "expenses_before_home": total - home,
+            "home_over_limit": home > 0 and home > max(revenue - (total - home), 0)}
 
 
 def uncategorized_count(conn: sqlite3.Connection) -> int:

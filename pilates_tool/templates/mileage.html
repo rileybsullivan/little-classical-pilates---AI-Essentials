@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block content %}
+<form method="get" class="inline">
+  <label>Tax year
+    <select name="year" onchange="this.form.submit()">
+      {% for y in years %}<option value="{{ y }}" {{ 'selected' if y == year }}>{{ y }}</option>{% endfor %}
+    </select>
+  </label>
+</form>
+
+{% if summary.hand_entered %}
+<div class="flash">You added {{ summary.hand_entered }} expense{{ '' if summary.hand_entered == 1 else 's' }} by hand with the reason “Mileage” in {{ year }}.
+  Log those trips here instead, and delete the hand-entered expenses, so the deduction doesn't count twice.</div>
+{% endif %}
+
+<div class="card">
+  <h2>{{ year }} mileage deduction</h2>
+  <table>
+    <tr><td>Business miles</td><td class="num">{{ '{:,.1f}'.format(summary.miles) }}</td></tr>
+    {% for rate, miles, amount in summary.by_rate %}
+    <tr><td>{{ '{:,.1f}'.format(miles) }} miles at ${{ '%.3f'|format(rate) }}{% if summary.custom_rate %} (your rate){% endif %}</td><td class="num">{{ amount|spent }}</td></tr>
+    {% endfor %}
+    <tr><td><strong>Deduction</strong> <span class="muted small">Schedule C line 9</span></td>
+      <td class="num"><strong>{{ summary.deduction|spent }}</strong></td></tr>
+  </table>
+  {% if summary.by_purpose %}
+  <p class="muted small">{% for label, miles in summary.by_purpose %}{{ label }}: {{ '{:,.1f}'.format(miles) }} mi{{ '; ' if not loop.last }}{% endfor %}</p>
+  {% endif %}
+  <p class="muted small">The Tax Export adds this to line 9 on its own. Parking and tolls for these trips are separate expenses.
+    You can't also deduct gas, repairs, or insurance on the same car with this method.</p>
+</div>
+
+<div class="card">
+  <h2>Log a trip</h2>
+  <form method="post" action="{{ url_for('mileage_add') }}" class="stack">
+    <label>Date <input type="date" name="date" value="{{ today }}" required></label>
+    <label>Miles <input type="text" name="miles" inputmode="decimal" placeholder="e.g. 12.4" required></label>
+    <label class="check"><input type="checkbox" name="round_trip"> Round trip <span class="muted small">&mdash; the tool doubles the miles you enter</span></label>
+    <label>Why you drove
+      <select name="purpose">
+        {% for key, label in purposes.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Where to <input type="text" name="destination" placeholder="e.g. Balanced Body training, Chicago"></label>
+    <div class="actions"><button type="submit">Log trip</button></div>
+  </form>
+  <p class="muted small">Commuting from home to a regular workplace doesn't count. Driving from your home studio to a supplier or a class does.
+    The IRS expects the date, miles, and purpose of each trip, which is exactly what this log keeps.</p>
+</div>
+
+<div class="card">
+  <h2>{{ year }} trips</h2>
+  {% if trips %}
+  <table>
+    <tr><th>Date</th><th>Purpose</th><th>Where to</th><th class="num">Miles</th><th></th></tr>
+    {% for t in trips %}
+    <tr>
+      <td>{{ t.date }}</td><td>{{ purposes.get(t.purpose, t.purpose) }}</td><td>{{ t.destination }}</td>
+      <td class="num">{{ '{:,.1f}'.format(t.miles) }}</td>
+      <td><form method="post" action="{{ url_for('mileage_delete', trip_id=t.id) }}" onsubmit="return confirm('Delete this trip?')">
+        <button type="submit" class="link">Delete</button></form></td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% else %}
+  <p class="muted">No trips logged in {{ year }} yet.</p>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h2>IRS rates for {{ year }}</h2>
+  <p>{% for start, rate in irs_rates %}from {{ start }}: <strong>${{ '%.3f'|format(rate) }}</strong> per mile{{ '; ' if not loop.last }}{% endfor %}
+    <span class="muted small">(month-day)</span></p>
+  <p class="muted small">Each trip uses the rate in effect on its date. The tool ships with the IRS business rates for 2023 through 2026.
+    Check irs.gov if the IRS changes a rate, then use the box below.</p>
+  <form method="post" action="{{ url_for('mileage_rate') }}" class="inline">
+    <input type="hidden" name="year" value="{{ year }}">
+    <label>One rate for all of {{ year }} (replaces the IRS rates above)
+      <input type="text" name="rate" inputmode="decimal" value="{{ '%.3f'|format(summary.by_rate[0][0]) if summary.custom_rate and summary.by_rate else '' }}" placeholder="e.g. 0.700"></label>
+    <button type="submit">Save rate</button>
+    {% if summary.custom_rate %}<button type="submit" name="reset" value="1">Go back to the IRS rates</button>{% endif %}
+  </form>
+</div>
+{% endblock %}

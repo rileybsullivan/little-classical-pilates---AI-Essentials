@@ -1180,3 +1180,126 @@ def test_keep_both_stops_asking_and_far_dates_never_match(client, tmp_path):
     assert db.possible_duplicates(c) == []
     assert c.execute("SELECT COUNT(*) FROM expenses").fetchone()[0] == 4
     c.close()
+
+
+# ---- Mileage and home studio ----------------------------------------------------------------
+
+def test_mileage_round_trip_doubles_and_rate_applies(tmp_path):
+    from pilates_tool import deductions
+    conn = db.connect(tmp_path / "t.db")
+    deductions.add_trip(conn, "2026-03-01", 10.0, "education", "Chicago", round_trip=True)
+    deductions.add_trip(conn, "2026-04-01", 5.5, "supplies")
+    deductions.add_trip(conn, "2025-04-01", 99.0, "supplies")
+    summary = deductions.mileage_summary(conn, "2026")
+    assert summary["miles"] == 25.5
+    assert summary["deduction"] == round(25.5 * 0.725, 2)
+
+
+def test_mileage_rate_changes_on_july_first_2026(tmp_path):
+    from pilates_tool import deductions
+    conn = db.connect(tmp_path / "t.db")
+    deductions.add_trip(conn, "2026-06-30", 100.0, "supplies")
+    deductions.add_trip(conn, "2026-07-01", 100.0, "supplies")
+    summary = deductions.mileage_summary(conn, "2026")
+    assert summary["by_rate"] == [(0.725, 100.0, 72.5), (0.76, 100.0, 76.0)]
+    assert summary["deduction"] == 148.5
+
+
+def test_mileage_rejects_bad_input(tmp_path):
+    from pilates_tool import deductions
+    conn = db.connect(tmp_path / "t.db")
+    for args in (("2026-13-01", 5, "supplies"), ("2026-03-01", 0, "supplies"), ("2026-03-01", 5, "joyride")):
+        with pytest.raises(ValueError):
+            deductions.add_trip(conn, *args)
+
+
+def test_custom_mileage_rate_and_reset(tmp_path):
+    from pilates_tool import deductions
+    conn = db.connect(tmp_path / "t.db")
+    deductions.set_mileage_rate(conn, "2026", 0.5)
+    assert deductions.mileage_rate(conn, "2026-09-01") == 0.5
+    deductions.set_mileage_rate(conn, "2026", None)
+    assert deductions.mileage_rate(conn, "2026-09-01") == 0.76
+    assert deductions.default_rate("2031-05-01") == 0.76  # years past the table reuse the latest rate
+
+
+def test_home_studio_both_methods():
+    from pilates_tool import deductions
+    base = {"year": "2026", "method": "simplified", "studio_sqft": 400.0, "home_sqft": 1600.0, "months": 12,
+            "rent": 12000.0, "utilities": 2000.0, "insurance": 400.0, "other_costs": 0.0}
+    calc = deductions.home_calculation(base)
+    assert calc["simplified"]["amount"] == 1500.0 and calc["simplified"]["capped"]
+    assert calc["regular"]["amount"] == 3600.0 and calc["better"] == "regular"
+    assert calc["deduction"] == 1500.0  # follows her chosen method
+    assert deductions.home_calculation({**base, "method": "regular"})["deduction"] == 3600.0
+    part_year = deductions.home_calculation({**base, "studio_sqft": 200.0, "months": 6})
+    assert part_year["simplified"]["amount"] == 500.0
+
+
+def test_home_studio_regular_needs_home_size(tmp_path):
+    from pilates_tool import deductions
+    conn = db.connect(tmp_path / "t.db")
+    with pytest.raises(ValueError):
+        deductions.save_home(conn, "2026", "regular", 200.0, 100.0, 12, {})
+    deductions.save_home(conn, "2026", "simplified", 200.0, 0.0, 12, {})  # home size is optional here
+    assert deductions.home_calculation(deductions.home_inputs(conn, "2026"))["regular"] is None
+
+
+def test_tax_report_includes_mileage_and_home(tmp_path):
+    from pilates_tool import deductions, tax_export
+    conn = _seed_tax(tmp_path)
+    deductions.add_trip(conn, "2026-03-01", 100.0, "education")
+    deductions.save_home(conn, "2026", "simplified", 100.0, 0.0, 12, {})
+    report = db.tax_report(conn, "2026")
+    by_key = {l["key"]: l for l in report["lines"]}
+    assert by_key["9"]["total"] == 72.5 and by_key["30"]["total"] == 500.0
+    assert report["total"] == 122.0 + 72.5 + 500.0
+    assert report["home_over_limit"]  # no revenue, so the deduction exceeds profit
+    text = tax_export.to_csv(report).decode("utf-8-sig")
+    assert "9,Car and truck expenses,72.50" in text and "30,Expenses for business use of home,500.00" in text
+    assert tax_export.to_pdf(report).startswith(b"%PDF")
+
+
+def test_line_28_excludes_home_deduction(tmp_path):
+    from pilates_tool import deductions, tax_export
+    conn = _seed_tax(tmp_path)
+    db.add_expense(conn, "2026-06-01", "Stripe deposit", 2000.0)
+    conn.execute("UPDATE expenses SET kind='revenue' WHERE description='Stripe deposit'")
+    deductions.save_home(conn, "2026", "simplified", 100.0, 0.0, 12, {})
+    conn.commit()  # the page below opens its own connection
+    report = db.tax_report(conn, "2026")
+    assert report["expenses_before_home"] == 122.0 and report["home"] == 500.0
+    text = tax_export.to_csv(report).decode("utf-8-sig")
+    assert "28,Total expenses (before the home deduction),122.00" in text
+    assert "29,Tentative profit,1878.00" in text and "31,Net profit or loss,1378.00" in text
+    assert ",TOTAL EXPENSES,122.00" in text
+    page = create_app(tmp_path / "t.db").test_client().get("/tax?year=2026").data
+    assert b"Tentative profit" in page and b"not part of line 28" in page
+
+
+def test_mileage_only_year_appears_in_tax_years(tmp_path):
+    from pilates_tool import deductions
+    conn = db.connect(tmp_path / "t.db")
+    deductions.add_trip(conn, "2024-03-01", 10.0, "supplies")
+    assert db.tax_years(conn) == ["2024"]
+
+
+def test_mileage_and_home_pages(tmp_path):
+    client = create_app(tmp_path / "t.db").test_client()
+    client.post("/mileage/add", data={"date": "2026-05-02", "miles": "12.5", "round_trip": "on",
+                                      "purpose": "education", "destination": "Training"})
+    page = client.get("/mileage?year=2026").data
+    assert b"Training" in page and b"25.0" in page
+    client.post("/mileage/add", data={"date": "2026-05-02", "miles": "abc", "purpose": "supplies"})
+    assert client.get("/mileage?year=2026").data.count(b"Training") == 1
+    client.post("/mileage/rate", data={"year": "2026", "rate": "0.60"})
+    assert b"your rate" in client.get("/mileage?year=2026").data
+    client.post("/mileage/1/delete")
+    assert b"Training" not in client.get("/mileage?year=2026").data
+
+    client.post("/home-studio", data={"year": "2026", "method": "regular", "studio_sqft": "150",
+                                      "home_sqft": "1,000", "months": "12", "rent": "$10,000"})
+    page = client.get("/home-studio?year=2026").data
+    assert b"15.0%" in page and b"$1,500.00" in page
+    client.post("/home-studio", data={"year": "2026", "remove": "1"})
+    assert b"Your two options" not in client.get("/home-studio?year=2026").data

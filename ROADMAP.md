@@ -18,7 +18,6 @@ Brainstormed ideas for the Pilates Small Business Tool, ordered by how much they
 - **Duplicate and anomaly flags.** Highlight possible double charges, unusually large amounts, and new vendors.
 - **Year-over-year and month-over-month charts.** Trends by category and a "biggest changes" summary.
 - **Search, tags, and bulk edit.** Free-text search, multi-select recategorizing, tags like "needs review" or "Reimbursable".
-- **Mileage and home-office tracking.** Simple mileage log and a home-office or studio-use calculator.
 - **Multiple card or bank CSV formats.** Auto-detect column layout.
 - **Manual-entry shortcuts.** Cash expenses, templates for repeat purchases, quick-add on the dashboard.
 - **Undo and audit log.** Undo the last import or categorization; see what changed and when.

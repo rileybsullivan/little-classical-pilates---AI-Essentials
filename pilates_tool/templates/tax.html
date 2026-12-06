@@ -12,6 +12,10 @@
 <div class="flash">{{ pending }} charge{{ '' if pending == 1 else 's' }} still uncategorized. The export lists them separately until you
   <a href="{{ url_for('categorize') }}">categorize them</a>.</div>
 {% endif %}
+{% if report.home_over_limit %}
+<div class="flash">Your home studio deduction is larger than your profit before it. The IRS limits it to that profit.
+  <a href="{{ url_for('home_studio', year=year) }}">Review it &rarr;</a></div>
+{% endif %}
 {% if report.unassigned %}
 <div class="flash">{{ report.unassigned|length }} categor{{ 'y has' if report.unassigned|length == 1 else 'ies have' }} no Schedule C line yet
   ({{ report.unassigned|map(attribute=0)|join(', ') }}). Pick a line below.</div>
@@ -35,10 +39,14 @@
   <table>
     <tr><th>Line</th><th>Description</th><th class="num">Total</th></tr>
     <tr><td>1</td><td>Gross receipts (charges labeled revenue)</td><td class="num">{{ report.revenue|spent }}</td></tr>
-    <tr><td>28</td><td>Total expenses</td><td class="num">{{ report.total|spent }}</td></tr>
+    <tr><td>28</td><td>Total expenses{% if report.home %} (before the home deduction){% endif %}</td><td class="num">{{ report.expenses_before_home|spent }}</td></tr>
+    {% if report.home %}
+    <tr><td>29</td><td>Tentative profit</td><td class="num">{{ (report.revenue - report.expenses_before_home)|spent }}</td></tr>
+    <tr><td>30</td><td>Expenses for business use of home</td><td class="num">{{ report.home|spent }}</td></tr>
+    {% endif %}
     <tr><td>31</td><td><strong>Net profit or loss</strong></td><td class="num"><strong>{{ report.net|spent }}</strong></td></tr>
   </table>
-  <p class="muted small">Label a refund as Not business, or leave it as an expense credit, so that your gross receipts stay accurate.</p>
+  <p class="muted small">Label a refund as "Not business", or leave it as an expense credit, so that your gross receipts stay accurate.</p>
   {% if not report.revenue %}
   <p class="muted small">You haven't labeled any revenue in {{ year }}. Use the <strong>Revenue</strong> button on each deposit under
     <a href="{{ url_for('categorize') }}">Categorize</a>.</p>
@@ -50,7 +58,7 @@
   {% if report.lines or report.unassigned or report.uncategorized %}
   <table>
     <tr><th>Line</th><th>Description</th><th class="num">Total</th></tr>
-    {% for l in report.lines %}
+    {% for l in report.lines if l.key != '30' %}
     <tr><td>{{ l.key }}</td><td>{{ l.name }}<div class="muted small">{{ l.categories|map(attribute=0)|join(', ') }}</div></td>
       <td class="num">{{ l.total|spent }}</td></tr>
     {% endfor %}
@@ -61,7 +69,11 @@
     {% if report.uncategorized %}
     <tr><td></td><td>Uncategorized charges</td><td class="num">{{ report.uncategorized|spent }}</td></tr>
     {% endif %}
-    <tr><td></td><td><strong>Total expenses</strong></td><td class="num"><strong>{{ report.total|spent }}</strong></td></tr>
+    <tr><td></td><td><strong>Total expenses</strong></td><td class="num"><strong>{{ report.expenses_before_home|spent }}</strong></td></tr>
+    {% for l in report.lines if l.key == '30' %}
+    <tr><td>30</td><td>{{ l.name }} <span class="muted small">(not part of line 28)</span><div class="muted small">{{ l.categories|map(attribute=0)|join(', ') }}</div></td>
+      <td class="num">{{ l.total|spent }}</td></tr>
+    {% endfor %}
   </table>
   {% else %}
   <p class="muted">No expenses in {{ year }} yet.</p>

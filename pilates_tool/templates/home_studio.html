@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block content %}
+{% set i = calc.inputs if calc else {} %}
+<form method="get" class="inline">
+  <label>Tax year
+    <select name="year" onchange="this.form.submit()">
+      {% for y in years %}<option value="{{ y }}" {{ 'selected' if y == year }}>{{ y }}</option>{% endfor %}
+    </select>
+  </label>
+</form>
+
+{% if over_limit %}
+<div class="flash">Your home studio deduction is larger than your {{ year }} profit before it. The IRS limits the deduction to that profit
+  and carries the rest to next year. Label all of your revenue first, then ask your tax preparer how much to claim.</div>
+{% endif %}
+
+<div class="card">
+  <h2>Home studio for {{ year }}</h2>
+  <form method="post" class="stack">
+    <input type="hidden" name="year" value="{{ year }}">
+    <label>Studio size (square feet) <input type="text" name="studio_sqft" inputmode="decimal" value="{{ i.studio_sqft|default('', true) }}" required></label>
+    <label>Whole home size (square feet) <input type="text" name="home_sqft" inputmode="decimal" value="{{ i.home_sqft|default('', true) if i.home_sqft else '' }}">
+      <span class="muted small">Needed for the regular method.</span></label>
+    <label>Months you used the studio this year <input type="text" name="months" inputmode="numeric" value="{{ i.months|default(12, true) }}"></label>
+    <p class="muted small">The regular method uses the costs below. Enter <strong>annual</strong> totals for the whole home, not monthly amounts.</p>
+    {% for key, label in cost_fields %}
+    <label>{{ label }} ($) <input type="text" name="{{ key }}" inputmode="decimal" value="{{ ('%.2f'|format(i[key])) if i and i[key] else '' }}" placeholder="0.00"></label>
+    {% endfor %}
+    <fieldset>
+      <legend>Method to use on your tax export</legend>
+      {% for key, label in methods.items() %}
+      <label class="check"><input type="radio" name="method" value="{{ key }}" {{ 'checked' if (i.method == key if i else key == 'simplified') }}>
+        <strong>{{ label }}</strong><br><span class="muted small">{{ hints[key] }}</span></label>
+      {% endfor %}
+    </fieldset>
+    <div class="actions">
+      <button type="submit">Save and calculate</button>
+      {% if calc %}<button type="submit" name="remove" value="1" onclick="return confirm('Remove the {{ year }} home studio deduction?')">Remove</button>{% endif %}
+    </div>
+  </form>
+</div>
+
+{% if calc %}
+<div class="card">
+  <h2>Your two options</h2>
+  <table>
+    <tr><th>Method</th><th>How it works</th><th class="num">Deduction</th></tr>
+    <tr>
+      <td>Simplified{% if calc.better == 'simplified' %} <span class="badge">larger</span>{% endif %}</td>
+      <td>${{ '%.0f'|format(rate) }} × {{ '{:,.0f}'.format(calc.simplified.sqft_counted) }} sq ft{% if calc.simplified.capped %} (the IRS counts {{ max_sqft }} at most){% endif %}{% if i.months < 12 %} × {{ i.months }}/12 months{% endif %}</td>
+      <td class="num">{{ calc.simplified.amount|spent }}</td>
+    </tr>
+    <tr>
+      <td>Regular{% if calc.better == 'regular' %} <span class="badge">larger</span>{% endif %}</td>
+      {% if calc.regular %}
+      <td>{{ '%.1f'|format(calc.regular.percent) }}% of {{ calc.regular.costs|spent }} in home costs</td>
+      <td class="num">{{ calc.regular.amount|spent }}</td>
+      {% else %}
+      <td class="muted" colspan="2">Enter your whole home's square feet to see this one.</td>
+      {% endif %}
+    </tr>
+  </table>
+  <p>Your tax export uses the <strong>{{ methods[calc.chosen].split(' (')[0].lower() }}</strong> method:
+    <strong>{{ calc.deduction|spent }}</strong> on Schedule C line 30.</p>
+</div>
+{% endif %}
+
+<div class="card">
+  <h2>Before you claim it</h2>
+  <ul class="small">
+    <li>The space must be used <strong>regularly and only</strong> for your business. A studio that doubles as a guest room or family gym doesn't qualify.</li>
+    <li>Don't also file the same rent, utilities, or insurance as business expenses. If you import a bank charge for them, mark it as "Not business", or leave it out of the costs above.</li>
+    <li>If you rent, enter only the rent <em>you</em> pay, and your share of the utilities and renter's insurance you pay. Renters have no depreciation to track. The regular method still uses Form 8829, which adds paperwork.</li>
+    <li>An owner may need to track depreciation. The simplified method skips both, and you can switch methods from one year to the next.</li>
+    <li>This calculator estimates the deduction. Your tax preparer makes the final decision.</li>
+  </ul>
+</div>
+{% endblock %}

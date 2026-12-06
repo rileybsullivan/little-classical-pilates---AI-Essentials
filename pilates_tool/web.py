@@ -9,7 +9,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit
 from flask import Flask, Response, abort, flash, g, redirect, render_template, request, session, url_for
 from jinja2 import pass_context
 
-from . import backup, csv_import, db, pdf_import, search, tax_export
+from . import backup, csv_import, db, deductions, pdf_import, search, tax_export
 
 
 def create_app(db_path=None) -> Flask:
@@ -632,6 +632,82 @@ def create_app(db_path=None) -> Flask:
         c.commit()
         flash("Saved tax lines.")
         return redirect(url_for("tax", year=request.form.get("year") or None))
+
+    def number(name, default=None):
+        """A number from the form ('1,200' and '$5' work). Raises ValueError for anything else."""
+        raw = request.form.get(name, "").replace("$", "").replace(",", "").strip()
+        if not raw and default is not None:
+            return default
+        return float(raw)
+
+    @app.route("/mileage")
+    def mileage():
+        c = conn()
+        year, years = year_arg(sorted(set(deductions.mileage_years(c)) | {str(date.today().year)}, reverse=True))
+        return render_template("mileage.html", year=year, years=years, trips=deductions.trips(c, year),
+                               summary=deductions.mileage_summary(c, year), purposes=deductions.TRIP_PURPOSES,
+                               today=date.today().isoformat(), irs_rates=deductions.year_rates(year))
+
+    @app.post("/mileage/add")
+    def mileage_add():
+        c = conn()
+        day = request.form.get("date", "")
+        try:
+            deductions.add_trip(c, day, number("miles"), request.form.get("purpose", ""),
+                                request.form.get("destination", ""), bool(request.form.get("round_trip")))
+        except ValueError as e:
+            flash(str(e) if "float" not in str(e) else "Miles must be a number.")
+            return redirect(url_for("mileage", year=day[:4] or None))
+        c.commit()
+        flash("Trip logged.")
+        return redirect(url_for("mileage", year=day[:4]))
+
+    @app.post("/mileage/<int:trip_id>/delete")
+    def mileage_delete(trip_id):
+        deductions.delete_trip(conn(), trip_id)
+        conn().commit()
+        return redirect(request.referrer or url_for("mileage"))
+
+    @app.post("/mileage/rate")
+    def mileage_rate():
+        c = conn()
+        year = request.form.get("year", "")
+        try:
+            deductions.set_mileage_rate(c, year, None if request.form.get("reset") else number("rate"))
+        except ValueError as e:
+            flash(str(e) if "float" not in str(e) else "Enter the rate as a number, for example 0.70.")
+            return redirect(url_for("mileage", year=year))
+        c.commit()
+        flash("Saved the mileage rate.")
+        return redirect(url_for("mileage", year=year))
+
+    @app.route("/home-studio", methods=["GET", "POST"])
+    def home_studio():
+        c = conn()
+        if request.method == "POST":
+            year = request.form.get("year", "")
+            if request.form.get("remove"):
+                deductions.delete_home(c, year)
+                c.commit()
+                flash("Removed the home studio deduction for " + year + ".")
+                return redirect(url_for("home_studio", year=year))
+            try:
+                deductions.save_home(c, year, request.form.get("method", ""), number("studio_sqft"),
+                                     number("home_sqft", 0.0), int(number("months", 12)),
+                                     {k: number(k, 0.0) for k, _ in deductions.COST_FIELDS})
+            except ValueError as e:
+                flash("Use numbers in every box." if "float" in str(e) else str(e))
+                return redirect(url_for("home_studio", year=year))
+            c.commit()
+            flash("Saved your home studio figures for " + year + ".")
+            return redirect(url_for("home_studio", year=year))
+        year, years = year_arg(sorted({str(date.today().year)} | {r[0] for r in c.execute(
+            "SELECT year FROM home_studio")}, reverse=True))
+        return render_template("home_studio.html", year=year, years=years,
+                               calc=deductions.home_calculation(deductions.home_inputs(c, year)),
+                               methods=deductions.HOME_METHODS, hints=deductions.HOME_METHOD_HINTS, cost_fields=deductions.COST_FIELDS,
+                               max_sqft=deductions.SIMPLIFIED_MAX_SQFT, rate=deductions.SIMPLIFIED_RATE,
+                               over_limit=db.tax_report(c, year)["home_over_limit"])
 
     @app.route("/backup")
     def backup_page():
