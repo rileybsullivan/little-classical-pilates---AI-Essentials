@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tour demo: start here</title>
+<style>
+  body { font: 17px/1.5 "Segoe UI", system-ui, sans-serif; max-width: 860px; margin: 32px auto; padding: 0 20px; color: #26302c; }
+  h1 { margin-bottom: 4px; }
+  .muted { color: #6a7770; }
+  table { border-collapse: collapse; width: 100%; margin: 18px 0; }
+  th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid #dde4e0; }
+  td.n, td.s { font-variant-numeric: tabular-nums; }
+  button { font: inherit; font-size: 15px; padding: 6px 14px; border-radius: 6px; border: 0; background: #4d7c5f; color: #fff; cursor: pointer; }
+  button.alt { background: #e4ebe7; color: #26302c; }
+  ol li { margin: 6px 0; }
+  tr.code td { background: #f6f8f7; }
+</style>
+</head>
+<body>
+<h1>Six-minute tour: start here</h1>
+<p class="muted">Record one section at a time. Each demo section plays itself, and the prompter shows what to say.</p>
+
+<ol>
+  <li>Click <strong>Get ready</strong> on a section. This window becomes the demo window, and a small <strong>prompter</strong> window opens.</li>
+  <li>Place the prompter beside the demo window (Windows key + left or right arrow). Record <strong>only the demo window</strong> (Game Bar: Windows key + G, or OBS window capture). The prompter stays out of the video.</li>
+  <li>Start your recording, click the prompter, and press <strong>Space</strong>. A countdown runs, then the demo plays while you read.</li>
+  <li>To retake, press <strong>Space</strong> again. Every take starts from fresh data.</li>
+</ol>
+
+<table id="rows"><tr><th>#</th><th>Section</th><th>Time</th><th></th></tr></table>
+<p class="muted">The back-end sections (10 to 12) do not auto-play. Their prompter times each line while you show the code by hand.</p>
+
+<script>
+  function popup(n) { window.open('/__demo/prompter/' + n, 'prompter', 'width=560,height=820,left=40,top=40'); }
+  fetch('/__demo/data.json').then(function (r) { return r.json(); }).then(function (all) {
+    var t = document.getElementById('rows');
+    all.forEach(function (s) {
+      var tr = document.createElement('tr');
+      if (s.kind === 'code') tr.className = 'code';
+      tr.innerHTML = '<td class="n">' + s.n + '</td><td>' + s.title + '</td><td class="s">' + s.budget + ' s</td><td></td>';
+      var b = document.createElement('button');
+      if (s.kind === 'app') {
+        b.textContent = 'Get section ' + s.n + ' ready';
+        b.onclick = function () { popup(s.n); location.href = '/__demo/play/' + s.n; };
+      } else {
+        b.textContent = 'Open prompter'; b.className = 'alt';
+        b.onclick = function () { popup(s.n); };
+      }
+      tr.lastChild.appendChild(b);
+      t.appendChild(tr);
+    });
+  });
+</script>
+</body>
+</html>

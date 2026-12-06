@@ -1,0 +1,329 @@
+r"""The six-minute video, as data: what to say, when to say it, and what the auto-player does on screen.
+
+This one file feeds three things, so they can never drift apart:
+  * the auto-player (autoplay.js) that moves the cursor and clicks through each demo section,
+  * the prompter window that shows each narration line when its time comes,
+  * the "Filming script" part of demo/TOUR_DEMO.md.
+
+Run  python demo\tour_script.py          to check the timing of every line (words per second).
+Run  python demo\tour_script.py --write  to rewrite the script table in demo\TOUR_DEMO.md.
+
+A section's "beats" start at `t` seconds. `say` is the narration, `screen` describes what the viewer sees,
+and `steps` are the auto-player's actions (empty for the code sections, which you show by hand).
+
+Step vocabulary (a target is "css" or "css::text", and "a >> b" means "b inside a"):
+  hl target ms        outline an element for ms
+  move target         glide the cursor to an element
+  click target        glide, then click
+  check target        glide, then click a checkbox or radio button
+  type target text    glide, click, then type slowly
+  set target value    glide, then fill a date or text field at once
+  select target text  glide, then choose a drop-down option
+  scroll target       scroll an element to the middle of the window
+  file target url name  glide, then attach a file fetched from the demo server
+  addfield target name value  add a hidden form field (used to show the PDF in the browser)
+  goto url            go to a page (as if she clicked a link)
+  wait ms             pause
+"""
+from __future__ import annotations
+
+import json
+import re
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+WORDS_PER_SECOND_LIMIT = 2.5   # faster than this is hard to say naturally
+
+NAV = "nav a::"
+
+SECTIONS = [
+    # ------------------------------------------------------------------ demo
+    {"n": 1, "title": "Overview", "budget": 20, "kind": "app", "start": "/?month=2026-11", "state": "base",
+     "beats": [
+         {"t": 0, "say": "I built this tool for my fiancée Katie, who runs little classical studio. "
+                         "It tracks finances to simplify Katie's first tax filing.",
+          "screen": "Overview for November. The title and the three totals light up in turn.",
+          "steps": [["hl", "header h1", 2200], ["move", ".totals .card:nth-child(1)"]]},
+         {"t": 10, "say": "Here's November revenue, spending, and profit, with spending split by category.",
+          "screen": "Cursor crosses the revenue, expenses, and profit cards, then the category bars.",
+          "steps": [["move", ".totals .card:nth-child(3)"], ["hl", "h2::By category", 2200]]},
+         {"t": 16, "say": "It runs locally on her computer.",
+          "screen": "Cursor rests on the page.",
+          "steps": [["move", "nav a::Backup"]]},
+     ]},
+    {"n": 2, "title": "Add an expense by hand", "budget": 20, "kind": "app",
+     "start": "/expenses?month=2026-11", "state": "base",
+     "beats": [
+         {"t": 0, "say": "Some purchases won't reach a statement right away. "
+                         "Here Katie paid cash for parking and bought springs before the statement came.",
+          "screen": "Expense Log, November. The two hand-entered rows light up.",
+          "steps": [["hl", "tr::Reformer springs", 2200], ["hl", "tr::Parking for client visit", 2000]]},
+         {"t": 10, "say": "When she adds an expense by hand, she can say why... cash, Venmo, a personal card, "
+                          "or a statement that hasn't arrived yet.",
+          "screen": "Add Expense opens, the reasons list expands, and Paid in cash gets ticked. Nothing is saved.",
+          "steps": [["click", NAV + "Add Expense"], ["click", "summary::Reason(s) for manual entry"],
+                    ["check", "input[name=reasons][value=cash]"]]},
+     ]},
+    {"n": 3, "title": "Import a statement", "budget": 20, "kind": "app", "start": "/import", "state": "base",
+     "beats": [
+         {"t": 0, "say": "December's statement arrives. Katie downloads a CSV from her card, "
+                         "or uses a PDF statement, and uploads it here.",
+          "screen": "Import Statements. The statement file attaches to the upload box.",
+          "steps": [["file", "input[type=file]", "/__demo/tour_statement.csv", "tour_statement.csv"]]},
+         {"t": 9, "say": "The tool skips charges that it already has, so an overlapping file is safe. "
+                         "From a PDF, it reads only the date, description, and amount.",
+          "screen": "Previous imports list lights up, then Import is clicked and the review page opens.",
+          "steps": [["hl", "h2::Previous imports", 6500], ["click", "button::Import"]]},
+     ]},
+    {"n": 4, "title": "Merge duplicates", "budget": 40, "kind": "app", "start": "/duplicates", "state": "imported",
+     "beats": [
+         {"t": 0, "say": "The tool noticed that two manual entries match statement charges. "
+                         "It compares amounts and dates, not descriptions, because her wording and the bank's rarely match.",
+          "screen": "Is this the same purchase? Each pair lights up in turn, parking first, then springs.",
+          "steps": [["hl", "div.card::Parking for client visit", 2600], ["hl", "div.card::Reformer springs", 2200]]},
+         {"t": 12, "say": "The parking charge looks similar. Katie paid cash for one visit, "
+                          "and paid by card for another, so she keeps both.",
+          "screen": "Click Different purchases, keep both, on the parking pair.",
+          "steps": [["click", "div.card::Parking for client visit >> button::keep both"]]},
+         {"t": 22, "say": "The springs are the same purchase. One click merges them.",
+          "screen": "Click Same purchase, merge, on the springs pair.",
+          "steps": [["click", "div.card::Reformer springs >> button::Same purchase"]]},
+         {"t": 28, "say": "The statement charge keeps Katie's receipt, note, and category, and it only counts once.",
+          "screen": "Expense Log for December. The statement charge for ballet supplies lights up with its note and receipt.",
+          "steps": [["goto", "/expenses?month=2026-12"], ["hl", "tr::BALLET SUPPLY #4821", 3000],
+                    ["move", "tr::BALLET SUPPLY #4821 >> a.clip"]]},
+     ]},
+    {"n": 5, "title": "Categorize", "budget": 65, "kind": "app", "start": "/categorize", "state": "merged",
+     "beats": [
+         {"t": 0, "say": "Each new charge needs a category before it counts on her taxes. "
+                         "Katie picks a category for charges that the tool hasn't seen before. Parking is Travel and Meals.",
+          "screen": "Categorize. The first unsure charge, City Parking, gets Travel and Meals, then Save and next.",
+          "steps": [["click", "label.choice::Travel & Meals"], ["click", "button::Save & next"]]},
+         {"t": 12, "say": "Katie files the first Pilates Props charge under Equipment, "
+                          "and the tool offers to do the same for that vendor's other charge.",
+          "screen": "Pilates Props gets Equipment. The same-vendor pop-up opens and she applies it.",
+          "steps": [["click", "label.choice::Equipment"], ["click", "button::Save & next"], ["wait", 900],
+                    ["hl", "dialog[open]", 1500], ["click", "dialog button::Apply to selected"]]},
+         {"t": 23, "say": "A transfer from her checking account isn't income, so she marks it Not business.",
+          "screen": "Online Transfer gets Not a business expense.",
+          "steps": [["click", "button::Not a business expense"]]},
+         {"t": 31, "say": "Charges that the tool recognizes land below in groups, and each one says why: "
+                          "you categorized 11 of 11 past Acuity charges as Software.",
+          "screen": "Scroll to the suggested groups. The reason under Acuity Scheduling lights up.",
+          "steps": [["scroll", "form.card::ACUITY SCHEDULING"],
+                    ["hl", "form.card::ACUITY SCHEDULING >> div.why::Acuity", 3000]]},
+         {"t": 42, "say": "She approves a whole group in one click.",
+          "screen": "Approve selected on the Software group.",
+          "steps": [["click", "form.card::ACUITY SCHEDULING >> button::Approve selected"]]},
+         {"t": 47, "say": "The Stripe payout is revenue, not a fee, so she marks it Revenue.",
+          "screen": "Revenue on the Stripe Payout row.",
+          "steps": [["click", "tr::STRIPE PAYOUT >> button::Revenue"]]},
+         {"t": 53, "say": "Then she approves the rest. The tool saves nothing until she does.",
+          "screen": "Approve selected on the fees group, and then the supplies group.",
+          "steps": [["click", "form.card::STRIPE FEES >> button::Approve selected"],
+                    ["click", "form.card::BALLET SUPPLY >> button::Approve selected"]]},
+     ]},
+    {"n": 6, "title": "Receipts and search", "budget": 20, "kind": "app",
+     "start": "/expenses?month=2026-12", "state": "categorized",
+     "beats": [
+         {"t": 0, "say": "In the log, the springs charge carries Katie's receipt photo. "
+                         "She attaches receipts with a click, and they live inside the same database file.",
+          "screen": "Expense Log. The springs row lights up and its receipt link opens the photo.",
+          "steps": [["hl", "tr::BALLET SUPPLY #4821", 2300], ["click", "tr::BALLET SUPPLY #4821 >> a.clip"]]},
+         {"t": 11, "say": "The search box finds vendors, notes, amounts, dates, and receipt names. "
+                          "Typing receipt lists every charge that has one.",
+          "screen": "Type receipt in the search box and press Search.",
+          "steps": [["type", "input[type=search]", "receipt"], ["click", "button::Search"]]},
+     ]},
+    {"n": 7, "title": "Mileage and home studio", "budget": 45, "kind": "app", "start": "/mileage", "state": "categorized",
+     "beats": [
+         {"t": 0, "say": "Katie logs each business drive with its miles and purpose, essential info for her tax filing.",
+          "screen": "Mileage. The Log a trip form lights up.",
+          "steps": [["hl", "h2::Log a trip", 2000]]},
+         {"t": 7, "say": "The tool doubles a round trip and uses the IRS rate in effect on the trip's date, "
+                         "so the July rate change takes care of itself.",
+          "screen": "Fill in the trip: November 12, 18 miles, round trip, Continuing education, then Log trip.",
+          "steps": [["set", "input[name=date]", "2026-11-12"], ["type", "input[name=miles]", "18"],
+                    ["check", "input[name=round_trip]"], ["select", "select[name=purpose]", "Continuing education"],
+                    ["type", "input[name=destination]", "Balanced Body training, Chicago"],
+                    ["click", "button::Log trip"]]},
+         {"t": 19, "say": "36 miles earns a 27 dollar deduction, which flows into line 9 of her Schedule C.",
+          "screen": "The 2026 mileage deduction card lights up.",
+          "steps": [["hl", "h2::mileage deduction", 2600]]},
+         {"t": 26, "say": "Then the home studio. She enters her studio's size, her home's size, "
+                          "...a year of rent, and picks a method.",
+          "screen": "Home Studio. Fill in 150 square feet, 900 square feet, and 14,400 dollars of rent, and tick Regular method.",
+          "steps": [["click", NAV + "Home Studio"], ["type", "input[name=studio_sqft]", "150"],
+                    ["type", "input[name=home_sqft]", "900"], ["type", "input[name=rent]", "14400"],
+                    ["check", "input[name=method][value=regular]"]]},
+         {"t": 35, "say": "The tool works out both IRS methods and warns her if the deduction would exceed profit.",
+          "screen": "Save and calculate. Your two options lights up.",
+          "steps": [["click", "button::Save and calculate"], ["hl", "h2::Your two options", 2600]]},
+     ]},
+    {"n": 8, "title": "Profit and loss, and the tax export", "budget": 40, "kind": "app",
+     "start": "/profit", "state": "deductions",
+     "beats": [
+         {"t": 0, "say": "Katie's entries roll into the Profit and Loss page: "
+                         "a plain-language summary for every month of the year.",
+          "screen": "Profit & Loss. The summary lights up, then the month-by-month table.",
+          "steps": [["hl", "h2::How is the business doing", 2200], ["scroll", "h2::Month by month"],
+                    ["hl", "h2::Month by month", 1500]]},
+         {"t": 10, "say": "At year's end, she opens the Tax Export and selects the year. "
+                          "The report starts with her gross receipts, total expenses, and net profit.",
+          "screen": "Tax Export. The Income and net profit table lights up.",
+          "steps": [["click", NAV + "Tax Export"], ["hl", "h2::Income and net profit", 3000]]},
+         {"t": 21, "say": "Then each Schedule C line, with mileage on line 9 and home studio on line 30.",
+          "screen": "Scroll to the summary by line. Line 9 and line 30 light up in turn.",
+          "steps": [["scroll", "h2::Summary by Schedule C line"], ["hl", "tr::Car and truck", 2000],
+                    ["hl", "tr::business use of home", 2000]]},
+         {"t": 30, "say": "Katie then downloads it as a PDF or CSV to provide to her tax advisor.",
+          "screen": "PDF is ticked and Download is clicked. The PDF opens in the browser.",
+          "steps": [["scroll", "h2::Income and net profit"], ["check", "input[name=format][value=pdf]"],
+                    ["addfield", "form[action*='tax/export']", "inline", "1"], ["click", "button::Download"]]},
+     ]},
+    {"n": 9, "title": "Backup", "budget": 15, "kind": "app", "start": "/backup", "state": "deductions",
+     "beats": [
+         {"t": 0, "say": "The first time that Katie opens the tool each day, it saves a dated copy of her data, "
+                         "and she can restore any copy with a click.",
+          "screen": "Backup. The page title lights up, then the cursor moves to a Restore link.",
+          "steps": [["hl", "h2::Back up your data", 1800], ["move", "button::Restore"]]},
+         {"t": 11, "say": "Summarizing her year takes minutes instead of a weekend.",
+          "screen": "Cursor rests on the page.",
+          "steps": []},
+     ]},
+    # ------------------------------------------------------------------ back end (shown by hand)
+    {"n": 10, "title": "Back end: the layout", "budget": 25, "kind": "code",
+     "beats": [
+         {"t": 0, "say": "Now the back end: The README's layout table maps every piece.",
+          "screen": "README.md, project layout table (lines 62 to 72). Drag your cursor down the table.", "steps": []},
+         {"t": 4.5, "say": "web.py holds the Flask pages and what each button does.",
+          "screen": "pilates_tool/web.py. Scroll the route list, such as the categorize route near line 144.", "steps": []},
+         {"t": 9, "say": "db.py holds the database: schema, categories, rules, undo, and merging.",
+          "screen": "pilates_tool/db.py. Scroll through the function list, or use the outline panel.", "steps": []},
+         {"t": 14, "say": "tax_export.py builds the Schedule C report.",
+          "screen": "pilates_tool/tax_export.py. Stop at to_csv (line 52) and to_pdf (line 83).", "steps": []},
+         {"t": 17.5, "say": "backup.py saves daily copies and restores them, all in one SQLite file on her computer.",
+          "screen": "pilates_tool/backup.py. Stop at run_backup (line 63) and restore (line 123).", "steps": []},
+     ]},
+    {"n": 11, "title": "Back end: privacy and trust", "budget": 35, "kind": "code",
+     "beats": [
+         {"t": 0, "say": "I made privacy a design choice. The PDF parser returns only dates, descriptions, "
+                         "and amounts. The tool doesn't retain the PDF.",
+          "screen": "pilates_tool/pdf_import.py, parse at line 151. Point at the return type, then at the final return (line 207).",
+          "steps": []},
+         {"t": 8.5, "say": "The scrub function strips emails, phone numbers, and account numbers from descriptions.",
+          "screen": "pilates_tool/pdf_import.py, scrub at lines 39 to 48.", "steps": []},
+         {"t": 14, "say": "Each suggestion explains itself. explain_charges returns a category and justification, "
+                          "for example, you categorized eleven of eleven past Acuity charges as Software.",
+          "screen": "pilates_tool/db.py, explain_charges at line 346, then the reason text at line 303.", "steps": []},
+         {"t": 24, "say": "Undo builds trust in the same way. snapshot_states saves charges before Katie's changes. "
+                          "Undo skips charges that she's edited since.",
+          "screen": "pilates_tool/db.py, snapshot_states at line 752, then _edited_reason at line 786.", "steps": []},
+     ]},
+    {"n": 12, "title": "How I built the back end", "budget": 15, "kind": "code",
+     "beats": [
+         {"t": 0, "say": "I built the back end in chunks. The git log shows each feature as a commit.",
+          "screen": "Terminal: git log --oneline. Scroll the nineteen commits.", "steps": []},
+         {"t": 6.5, "say": "94 tests check every step.",
+          "screen": "Terminal: pytest -q (run it once beforehand), or tests/test_app.py in the editor.", "steps": []},
+         {"t": 9, "say": "My saved preferences, such as active voice and Oxford commas, shaped sentences that Claude wrote.",
+          "screen": "The two feedback files in the memory folder: feedback_active-voice.md and feedback_oxford-commas.md.",
+          "steps": []},
+     ]},
+]
+
+DEMO_SECONDS = 285   # 4:45
+CODE_SECONDS = 75    # 1:15
+
+
+def words(text: str) -> int:
+    return len(re.findall(r"[\w'’]+", text))
+
+
+def step_seconds(step: list) -> float:
+    if step[0] == "hl":
+        return max(step[2] / 1000, 2.0)
+    if step[0] == "wait":
+        return step[1] / 1000
+    if step[0] == "type":
+        return 1.0 + 0.045 * len(step[2])
+    return {"move": 1.0, "click": 1.5, "check": 1.5, "set": 1.3, "select": 1.5, "scroll": 1.0,
+            "file": 1.6, "addfield": 0.1, "goto": 0.8}.get(step[0], 0)
+
+
+def check() -> int:
+    problems = 0
+    for sec in SECTIONS:
+        beats = sec["beats"]
+        print(f"\n{sec['n']:>2}. {sec['title']}  (budget {sec['budget']} s)")
+        for i, b in enumerate(beats):
+            end = beats[i + 1]["t"] if i + 1 < len(beats) else sec["budget"]
+            window = end - b["t"]
+            wps = words(b["say"]) / window
+            work = sum(step_seconds(s) for s in b["steps"])
+            flag = []
+            if wps > WORDS_PER_SECOND_LIMIT:
+                flag.append("TOO FAST TO SAY")
+            if work > window + 0.5:
+                flag.append(f"ACTIONS NEED ~{work:.1f}s")
+            problems += bool(flag)
+            print(f"   t={b['t']:>4}  {words(b['say']):>2} words in {window:>4.1f}s = {wps:.2f}/s   actions ~{work:>4.1f}s  {' '.join(flag)}")
+    demo = sum(s["budget"] for s in SECTIONS if s["kind"] == "app")
+    code = sum(s["budget"] for s in SECTIONS if s["kind"] == "code")
+    print(f"\nDemo total {demo} s (target {DEMO_SECONDS}), back end {code} s (target {CODE_SECONDS}), "
+          f"video {demo + code} s")
+    if demo != DEMO_SECONDS or code != CODE_SECONDS:
+        problems += 1
+    return problems
+
+
+def clock(seconds: float) -> str:
+    return f"{int(seconds) // 60}:{int(seconds) % 60:02d}"
+
+
+def markdown() -> str:
+    out, start = [], 0
+    for sec in SECTIONS:
+        if sec["n"] == 10:
+            start = 0   # the back end restarts its own clock
+            out.append("## Part 2: the back end (1:15, shown by hand)\n\n"
+                       "You do not use the auto-player here. Open each file, scroll to the spot named, and read the line. "
+                       "The prompter window still times each line for you.\n")
+        elif sec["n"] == 1:
+            out.append("## Part 1: the demo (4:45, auto-played)\n")
+        end = start + sec["budget"]
+        out.append(f"### {sec['n']}. {sec['title']} — {clock(start)} to {clock(end)} ({sec['budget']} seconds)\n")
+        if sec["kind"] == "app":
+            out.append(f"**Get it ready:** on the demo's start page, click **Get section {sec['n']} ready**. "
+                       f"The tool sets up the exact state this section starts from.\n")
+        rows = ["| Seconds | On screen | Say |", "|---|---|---|"]
+        for b in sec["beats"]:
+            t = f"{b['t']:g}"
+            rows.append(f"| {t} | {b['screen']} | “{b['say']}” |")
+        out.append("\n".join(rows) + "\n")
+        total = sum(words(b["say"]) for b in sec["beats"])
+        out.append(f"*{total} words.*\n")
+        start = end if sec["n"] != 9 else 0
+    return "\n".join(out)
+
+
+def write_markdown() -> None:
+    path = HERE / "TOUR_DEMO.md"
+    text = path.read_text(encoding="utf-8")
+    begin, end = "<!-- BEGIN SCRIPT -->", "<!-- END SCRIPT -->"
+    head, rest = text.split(begin)
+    _, tail = rest.split(end)
+    path.write_text(head + begin + "\n\n" + markdown() + "\n" + end + tail, encoding="utf-8")
+    print(f"Rewrote the script in {path}")
+
+
+def as_json() -> str:
+    return json.dumps(SECTIONS)
+
+
+if __name__ == "__main__":
+    if "--write" in sys.argv:
+        write_markdown()
+    else:
+        sys.exit(1 if check() else 0)
