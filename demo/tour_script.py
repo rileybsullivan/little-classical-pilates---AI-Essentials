@@ -233,12 +233,12 @@ SECTIONS = [
          {"t": 8.5, "say": "The scrub function strips emails, phone numbers, and account numbers from descriptions.",
           "screen": "pdf_import.py at the scrub function (lines 39 to 48).",
           "steps": [["goto", view("pilates_tool/pdf_import.py", "39-48")], ["hl", "#focus", 4300]]},
-         {"t": 14, "say": "Each suggestion explains itself. explain_charges returns a category and justification, "
-                          "for example, you categorized eleven previous Acuity charges as Software.",
+         {"t": 14, "say": "explain_charges returns a category and justification for each suggestion. "
+                          "For example, you categorized eleven previous Acuity charges as Software.",
           "screen": "db.py at explain_charges (line 346), then the sentence it writes (line 303).",
           "steps": [["goto", view("pilates_tool/db.py", "346-349")], ["hl", "#focus", 4300],
                     ["goto", view("pilates_tool/db.py", "302-304")], ["hl", "#focus", 3600]]},
-         {"t": 24, "say": "Undo builds trust in the same way. snapshot_states saves expenses before Katie's edits. "
+         {"t": 24, "say": "Lastly, the Undo function builds trust in the system. snapshot_states saves expenses before Katie's edits. "
                           "Undo skips charges that she's since edited.",
           "screen": "db.py at snapshot_states (line 752), then the check for edited charges (line 786).",
           "steps": [["goto", view("pilates_tool/db.py", "752-759")], ["hl", "#focus", 4400],
