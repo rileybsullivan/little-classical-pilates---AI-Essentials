@@ -22,6 +22,7 @@ Step vocabulary (a target is "css" or "css::text", and "a >> b" means "b inside 
   scroll target       scroll an element to the middle of the window
   file target url name  glide, then attach a file fetched from the demo server
   addfield target name value  add a hidden form field (used to show the PDF in the browser)
+  park x y            move the cursor to a spot on the screen (x and y are fractions, 0.88 and 0.5 = right of center)
   goto url            go to a page (as if she clicked a link)
   wait ms             pause
 """
@@ -49,14 +50,16 @@ SECTIONS = [
      "beats": [
          {"t": 0, "say": "I built this tool for my fiancée Katie, who runs little classical studio. "
                          "It tracks finances to simplify Katie's first tax filing.",
-          "screen": "Overview for November. The title and the three totals light up in turn.",
-          "steps": [["hl", "header h1", 2200], ["move", ".totals .card:nth-child(1)"]]},
-         {"t": 10, "say": "Here's November revenue, spending, and profit, with spending split by category.",
-          "screen": "Cursor crosses the revenue, expenses, and profit cards, then the category bars.",
-          "steps": [["move", ".totals .card:nth-child(3)"], ["hl", "h2::By category", 2200]]},
+          "screen": "Overview for November. Only the title lights up, for the whole 10 seconds.",
+          "steps": [["hl", "header h1", 9800]]},
+         {"t": 10, "say": "Here's November revenue, spending, and profit, with spending broken out by category.",
+          "screen": "The month drop-down (set to November) lights up, then the revenue box, the expenses box, the profit box, and the by-category box, one at a time.",
+          "steps": [["hl", "select[name=month]", 950], ["hl", ".totals .card:nth-child(1)", 1200],
+                    ["hl", ".totals .card:nth-child(2)", 1200], ["hl", ".totals .card:nth-child(3)", 1200],
+                    ["hl", ".card::By category", 1200]]},
          {"t": 16, "say": "It runs locally for privacy and ease of use.",
-          "screen": "Cursor rests on the page.",
-          "steps": [["move", "nav a::Backup"]]},
+          "screen": "The cursor moves to the right side of the middle of the screen and rests there.",
+          "steps": [["park", 0.88, 0.5]]},
      ]},
     {"n": 2, "title": "Add an expense by hand", "budget": 20, "kind": "app",
      "start": "/expenses?month=2026-11", "state": "base",
@@ -263,12 +266,12 @@ def words(text: str) -> int:
 
 def step_seconds(step: list) -> float:
     if step[0] == "hl":
-        return max(step[2] / 1000, 2.0)
+        return max(step[2] / 1000, 1.0)   # the outline time includes the cursor glide
     if step[0] == "wait":
         return step[1] / 1000
     if step[0] == "type":
         return 1.0 + 0.045 * len(step[2])
-    return {"move": 1.0, "click": 1.5, "check": 1.5, "set": 1.3, "select": 1.5, "scroll": 1.0,
+    return {"move": 1.0, "park": 1.0, "click": 1.5, "check": 1.5, "set": 1.3, "select": 1.5, "scroll": 1.0,
             "file": 1.6, "addfield": 0.1, "goto": 0.8}.get(step[0], 0)
 
 

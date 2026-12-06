@@ -142,6 +142,7 @@
   async function runStep(st) {
     var k = st[0], el;
     if (k === 'wait') return sleep(st[1]);
+    if (k === 'park') { await glide(innerWidth * st[1], innerHeight * st[2]); return; }
     if (k === 'goto') { await sleep(250); location.href = st[1]; return NEVER; }
     if (k === 'addfield') {
       el = await find(st[1]);
