@@ -7,17 +7,17 @@
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; background: #14181a; color: #e8ecee; font: 17px/1.4 "Segoe UI", system-ui, sans-serif; }
-  header { position: sticky; top: 0; z-index: 5; background: #0d1011; border-bottom: 1px solid #2b3236; padding: 10px 16px 8px; }
+  header { position: sticky; top: 0; z-index: 5; background: #0d1011; border-bottom: 1px solid #2b3236; padding: 6px 16px; }
   .top { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
-  h1 { font-size: 17px; margin: 0; font-weight: 600; }
-  .clock { font-variant-numeric: tabular-nums; font-size: 22px; font-weight: 700; }
+  h1 { font-size: 15px; margin: 0; font-weight: 600; }
+  .clock { font-variant-numeric: tabular-nums; font-size: 20px; margin-left: 6px; font-weight: 700; }
   .pbar { display: none; height: 14px; background: #2b3236; border-radius: 7px; margin: 8px 0 4px; overflow: hidden; }
   .beat.now .pbar, .beat.now .pleft { display: block; }
   .pbar > i { display: block; height: 100%; width: 0; background: #6fcf97; }
   .pleft { display: none; text-align: right; font-size: 14px; color: #8d999f; margin-bottom: 8px; font-variant-numeric: tabular-nums; }
   .pleft b { color: #e8ecee; font-size: 17px; }
   .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-  button, a.btn { font: inherit; font-size: 15px; padding: 6px 14px; border-radius: 6px; border: 0; cursor: pointer;
+  button, a.btn { font: inherit; font-size: 14px; padding: 4px 12px; border-radius: 6px; border: 0; cursor: pointer;
                   background: #6fcf97; color: #07210f; font-weight: 700; text-decoration: none; }
   a.btn.alt { background: #2b3236; color: #cdd5d9; font-weight: 500; }
   .hint { color: #8d999f; font-size: 13px; }
@@ -35,12 +35,13 @@
 </head>
 <body>
 <header>
-  <div class="top"><h1 id="title">Prompter</h1><div class="clock" id="clock">0:00</div></div>
   <div class="row">
     <button id="go">Start (Space)</button>
-    <span class="hint" id="hint"></span>
+    <h1 id="title">Prompter</h1>
+    <span class="hint" id="hint" style="display:none"></span>
     <span style="flex:1"></span>
     <a class="btn alt" id="prev" href="#">&larr;</a><a class="btn alt" id="next" href="#">&rarr;</a>
+    <div class="clock" id="clock">0:00</div>
   </div>
   <div id="done"></div>
 </header>
@@ -55,7 +56,7 @@
   fetch('/__demo/data.json').then(function (r) { return r.json(); }).then(function (all) {
     sec = all.filter(function (s) { return s.n === n; })[0];
     $('title').textContent = n + '. ' + sec.title + '  (' + sec.budget + ' s)';
-    $('hint').textContent = sec.kind === 'app'
+    $('go').title = sec.kind === 'app'
       ? 'Press Space, then talk. The demo window starts after the countdown.'
       : 'Press Space, then open each file as the yellow cue says.';
     $('beats').innerHTML = sec.beats.map(function (b, i) {
