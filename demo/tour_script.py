@@ -48,7 +48,7 @@ SECTIONS = [
          {"t": 10, "say": "Here's November revenue, spending, and profit, with spending split by category.",
           "screen": "Cursor crosses the revenue, expenses, and profit cards, then the category bars.",
           "steps": [["move", ".totals .card:nth-child(3)"], ["hl", "h2::By category", 2200]]},
-         {"t": 16, "say": "It runs locally on her computer for privacy and ease of use.",
+         {"t": 16, "say": "It runs locally for privacy and ease of use.",
           "screen": "Cursor rests on the page.",
           "steps": [["move", "nav a::Backup"]]},
      ]},
