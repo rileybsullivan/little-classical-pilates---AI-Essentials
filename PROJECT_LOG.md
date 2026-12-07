@@ -82,6 +82,41 @@ Riley ran many conversations at once, and several used the same prompt in forked
 - **Renaming:** "Expense Tracker" no longer fit, so Riley proposed "Bookkeeping & Tax Prep Tool," and Claude updated the demos and docs.
 - **Logging:** Riley asked how Claude can draw on every conversation for the paper. We created this log.
 
+### 2026-12-06 (night): Written summary first draft
+- **Goal:** a four to five page, double-spaced, 11-point Arial summary of the project for the AI Essentials final (five rubric areas: problem, AI fit, design, evaluation, deployment).
+- **Decisions (Riley's):** list every feature added since the Nov 2 mid-quarter update, name the four TA recommendations, say Katie's real data built the tool while synthetic data fills the video, mention the dropped sales tax feature (Virginia does not tax private fitness instruction), and stress two pivots before the mid-quarter update.
+- **Built:** `AI Essentials Final Project Summary v2.docx` (about 1,500 words; v2 lists all 11 requested features plus the 4 TA features as bullets, because v1 merged search and bulk edit and wrote the TA features as a paragraph). Comparison basis: Nov 2 commit `024b109` (7 pages, 15 tests, one CSV format) vs. now (17 routes, 94 tests).
+- **Pivots (Riley's account):** (1) PitchBook due-diligence tool with Claude Code, dropped because Booth's PitchBook license blocks the Claude connector; (2) Spotify mix and categorizing tool for yoga classes, dropped because Spotify restricts developer data (no mix start/end times, only BPM) and a third-party labeler missed a third of the songs with no explanations; then Katie's tool. The draft now includes both.
+- **Revisions:** Riley now works in `AI Essentials Final Project Summary v3.docx` (v2 and v4 deleted). Riley wrote the evaluation results (Katie's walkthrough, 30+ charges in under two minutes, database check, Schedule C match on every line, backup restore), a Section 6 with the Google Drive backup tradeoff and January upkeep plan, and dropped the client-data point because the tool collects none. Route count replaced by the test count (15 then, 94 now) because the grep counted only `@app.route` lines. Riley confirmed the page count is fine.
+- **Final state:** Riley judged v3 ready to submit (Dec 6). Added the Bank of America design example, merged the tax-export bullets, used curly quotes and apostrophes throughout, and used "sensitive" consistently. Not verified by Claude: page count (Riley confirmed), "one-page" claim (removed), and Katie's walkthrough results (Riley's account).
+- **Earlier open questions (now resolved except cost number):** whether to use "personal" or "sensitive" consistently in Sections 5 and 1, merge the two overlapping tax-export bullets, and quantify what the problem costs Katie today. The draft states that the finished tool uses no AI model at runtime (Claude built it), so Riley should confirm that framing. Page count is an estimate, not rendered.
+
+### 2026-12-06 (late night): Failure exhibit ideas
+- **Goal:** find up to three things that did not work, for a failure exhibit (what failed, what Riley tried, what Riley concluded).
+- **Candidates offered:** (1) the Spotify mix tool (data restrictions, labeler missed a third of songs); (2) the PitchBook tool (license blocked the Claude connector); (3) the Bank of America PDF import (first fix failed, undo, restart worked).
+- **Open questions:** which one Riley picks, and what Riley tried in the Spotify and PitchBook cases beyond what this log records.
+
+### 2026-12-06 (follow-up): Exporting the PDF-import conversation
+- **Goal:** export the "PDF bank statement parsing" conversation, likely as evidence for the write-up.
+- **Open questions:** which format Riley wants, and whether to review the transcript for personal details before sharing it.
+
+### 2026-12-06 (follow-up): Sales tax, Schedule C income, and refund notes
+This entry adds detail to the sales tax and Schedule C items in the "early" entry above. The commit is `a6c836f`.
+- **Goal:** find out what an earlier-recommended sales tax feature would do, then check whether the Schedule C export is complete.
+- **Decisions (Riley's):**
+  - Skip sales tax. Katie sells only sessions, and Virginia generally does not tax instruction. Claude advised a one-time confirmation with Virginia Tax or an accountant, and a revisit if she ever sells merchandise.
+  - Riley asked Claude to confirm the Schedule C export exists, then to check whether income appears anywhere. Claude confirmed the export, found that it listed expenses only, and Riley approved adding an income section.
+  - Riley shortened the refund note to: "Label a refund as Not business, or leave it as an expense credit, so that your gross receipts stay accurate." Riley chose where it appears, and agreed that Claude's reasoning (put it where Katie makes the choice and where numbers leave the app) excludes the Profit & Loss page.
+- **Built:** the CSV and PDF export open with gross receipts (line 1), total expenses (line 28), and net profit (line 31). The tax page has a matching card. The refund note appears in the export note, the tax page, the categorize hint, and the Revenue and non-business items page. Two new tests bring the total to 84 passing. The roadmap now marks the tax export and income tracking as done, and records why sales tax is not needed. The README matches.
+- **Problems and fixes:** the roadmap still listed the tax export as planned, so Claude fixed it. Claude found that revenue sums use the absolute value of each amount, so a refund labeled as revenue would add to income. Riley chose the disclaimer for now, and Claude offered a code fix as the better long-term answer.
+- **Open questions:** whether to change revenue so refunds subtract from it (this would remove the need for the note), and whether Katie's accountant wants the Part I figures on the export. Claude did not look at the PDF layout by eye, because LibreOffice was unavailable to render it.
+- **Export:** Riley asked Claude to export this conversation to Word. The file is `Conversation Export - Sales Tax and Schedule C.docx` in the project folder. It holds all 11 of Riley's messages and all 10 replies, with short bracketed notes in place of tool output. Riley should skim it for personal details before sharing.
+
+### 2026-12-07: Hosting the tool for the professor
+
+- The professor does not want to open the GitHub repository, so Riley asked how to send the tool. Claude explained that the Flask app cannot become a Claude artifact without a full rewrite, and listed a zip, an `.exe`, and a static mockup. The professor then suggested hosting the Flask app online.
+- Claude added `wsgi.py`, `requirements.txt`, and `render.yaml` so the tool can run on Render's free tier. The hosted copy rebuilds made-up demo data on every start and never holds Katie's real `expenses.db`.
+
 ## Themes for the write-up
 
 - **Riley directed; Claude built.** Nearly every feature began as Riley's request or question, and Riley made the key calls (postpone phone upload and Google Drive, drop non-cash deduction, skip sales tax, choose five undo entries and seven days).
