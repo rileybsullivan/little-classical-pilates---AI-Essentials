@@ -1,4 +1,4 @@
-# Pilates Small Business Tool
+# Bookkeeping & Tax Prep Tool
 
 A local web app for bookkeeping and tax prep: it tracks business expenses and revenue, prompts her to categorize each new credit card charge, and prepares her Schedule C. It runs only on her computer: no accounts, no cloud, and no internet connection needed. All data lives in one file, `expenses.db`, next to the project.
 
@@ -73,7 +73,7 @@ It opens in your browser at http://127.0.0.1:5000. Keep the terminal window open
 
 ## Demo (for filming)
 
-Double-click `demo\start_demo.bat`, or run `.\.venv\Scripts\python.exe demo\run_demo.py`. It opens http://127.0.0.1:5001/categorize with sample charges, including a charge the tool is unsure about (MYSTERY VENDOR) and one with a mixed history (BALLET SUPPLY 9). Every run rebuilds `demo\demo.db`, so the demo always starts in the same state, and it never touches your real `expenses.db`. For the six-minute video, double-click `demo\start_tour_demo.bat`. It opens a start page where each demo section plays itself, with a prompter window that shows the narration. `demo\TOUR_DEMO.md` explains how to record each section and holds the full script (`demo	our_script.py` is its source). For a two-minute story about merging duplicates, use `demo\start_merge_demo.bat` and `demo\MERGE_DEMO.md`.
+Double-click `demo\start_demo.bat`, or run `.\.venv\Scripts\python.exe demo\run_demo.py`. It opens http://127.0.0.1:5001/categorize with sample charges, including a charge the tool is unsure about (MYSTERY VENDOR) and one with a mixed history (BALLET SUPPLY 9). Every run rebuilds `demo\demo.db`, so the demo always starts in the same state, and it never touches your real `expenses.db`. For the six-minute video, double-click `demo\start_tour_demo.bat`. It opens a start page where each demo section plays itself, with a prompter window that shows the narration. `demo\TOUR_DEMO.md` explains how to record each section and holds the full script (`demo\tour_script.py` is its source). For a two-minute story about merging duplicates, use `demo\start_merge_demo.bat` and `demo\MERGE_DEMO.md`.
 
 ## Tests
 
